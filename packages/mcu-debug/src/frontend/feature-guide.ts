@@ -22,6 +22,9 @@ export function registerFeatureGuide(context: vscode.ExtensionContext): vscode.D
 <li>展开结构体和数组；AI 可直接管理 GDB 观察变量。</li>
 <li>G / J 混合实时曲线、缩放及暂停显示。</li>
 <li>CSV 录制：手选变量或加载 AI 列表；再次点击停止并保存。CLI 也支持 JSONL。</li>
+<li>源码打印点、条件变量打印和 GDB / RTT / 串口日志检索。</li>
+<li>HardFault 自动取证、CAN 状态与设备心跳检查。</li>
+<li>函数和中断耗时、控制周期及 CAN 收发分析。</li>
 <li>设备反馈诊断、诊断配置、记录导出和离线报告。</li>
 <li>AI 调试面板、共享调试会话、RTT / 串口收发。</li>
 <li>STM32 工程配置（含 H723）、内存 / 外设 / RTOS 查看、探针代理。</li></ul>
@@ -33,6 +36,10 @@ export function registerFeatureGuide(context: vscode.ExtensionContext): vscode.D
 <li><code>graph list / set / add / remove / clear / open</code>：编辑 G / J 曲线。</li>
 <li><code>record config list / save / delete / load</code>：管理 AI 录制列表。</li>
 <li><code>record start / status / stop</code>：按明确列表录制。</li>
+<li><code>log add / watch / read / search / list / remove</code> 管理打印和查找日志。</li>
+<li><code>fault arm / status / analyze / disarm / can / heartbeat</code> 排查异常。</li>
+<li><code>trace add / can / list / remove</code> 预览、插桩和撤销。</li>
+<li><code>trace start / status / stop / report</code> 采集与分析耗时。</li>
 <li><code>manual run / start / wait / status / stop</code>：人工控制调试交互。</li>
 <li>设备诊断 <code>discover / validate / plan / report</code>。</li>
 <li>原生 <code>debug / proxy / serial / rsp-probe</code> 与 GDB / 会话元命令。</li>

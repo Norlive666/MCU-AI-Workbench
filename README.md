@@ -2,11 +2,11 @@
 
 面向 STM32 的 VS Code 调试扩展。AI 可以接入当前 F5 会话，读取变量、编辑曲线、录制指定数据，并查看 GDB、RTT 和串口输出。
 
-[下载 0.1.5 安装包](https://github.com/Norlive666/MCU-AI-Workbench/raw/refs/heads/main/vsix/mcu-ai-workbench-0.1.5.vsix) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
+[下载 0.2.0 安装包](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.2.0/mcu-ai-workbench-0.2.0.vsix) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
 
 ## 安装
 
-在 VS Code 扩展视图的“…”菜单中选择“从 VSIX 安装”，选择下载的 `mcu-ai-workbench-0.1.5.vsix` 并重载窗口。扩展 ID 为 `norlive666.mcu-ai-workbench`。如果装有旧版 MCU AI Debug，请先禁用旧版，避免两个插件同时注册 `mcu-debug`。
+在 VS Code 扩展视图的“…”菜单中选择“从 VSIX 安装”，选择下载的 `mcu-ai-workbench-0.2.0.vsix` 并重载窗口。扩展 ID 为 `norlive666.mcu-ai-workbench`。如果装有旧版 MCU AI Debug，请先禁用旧版，避免两个插件同时注册 `mcu-debug`。
 
 ## 主要功能
 
@@ -14,6 +14,9 @@
 - 在同一棵 Live Watch 树中查看 GDB 变量和 JSON 遥测。顶层的 `[G]` 和 `[J]` 标明来源，展开后直接显示成员名。
 - 通过 CLI 读写指定 GDB 变量、选择曲线、保存录制列表，或在侧栏手动选择变量并录制 CSV。
 - 使用已有调试会话接收 RTT 和 UART 数据，查看设备诊断结果。
+- `log` 添加源码打印点、按条件打印变量，按来源读取或检索日志。
+- `fault` 在 HardFault 入口自动记录异常现场，检查 CAN 状态和心跳计数。
+- `trace` 可撤销地给 C 函数、中断或 STM32 HAL CAN/FDCAN 插桩，统计耗时、周期和下一帧反馈间隔。真实请求应答延迟需要导入同一时钟、带事务号的事件。
 
 ## 让 AI 接入调试会话
 
@@ -29,7 +32,7 @@ mcu-ai-debug attach --session SESSION_ID
 
 ## 来源与许可
 
-本版本基于 [Runzelee/mcu-ai-debug](https://github.com/Runzelee/mcu-ai-debug) 的 `895e0f0` 和定制基础包构建，保留 [MCU-Debug](https://github.com/mcu-debug/mcu-debug) 的上游历史与[许可说明](LICENSE)。当前安装包的构建标识为 `workbench-20261203-project-completion`。部分后端功能来自预编译基础包，复现本版请按[定制构建步骤](BUILD-CUSTOM.md)操作。
+本版本基于 [Runzelee/mcu-ai-debug](https://github.com/Runzelee/mcu-ai-debug) 的 `895e0f0` 和定制基础包构建，保留 [MCU-Debug](https://github.com/mcu-debug/mcu-debug) 的上游历史与[许可说明](LICENSE)。当前安装包的构建标识为 `workbench-20261219-ai-tools`。部分后端功能来自预编译基础包，复现本版请按[定制构建步骤](BUILD-CUSTOM.md)操作。
 
 <details>
 <summary>上游项目原始说明（部分界面、命令和安装方式与本版不同）</summary>

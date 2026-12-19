@@ -1,3 +1,4 @@
+import { SessionTools } from "./session-tools";
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -21,6 +22,7 @@ export class UnifiedLiveWatch implements TreeViewProviderDelegate, vscode.Dispos
     private recordingPending = false;
     private uiFile?: string;
     private disposed = false;
+    private tools = new Map<string, SessionTools>();
     private readonly expanded = new Map<string, boolean>();
     private readonly subscriptions: vscode.Disposable[] = [];
     private readonly restore: (() => void)[] = [];
@@ -72,7 +74,16 @@ export class UnifiedLiveWatch implements TreeViewProviderDelegate, vscode.Dispos
                 request = JSON.parse(input.slice(10));
                 if (!request || typeof request.requestId !== "string") throw new Error("缺少 requestId");
                 if (owner.aborted || client.aborted || this.disposed) throw new Error("会话已结束");
-                const data = await this.request(session, request);
+                let data: unknown;
+                if (session && /^(log|fault|trace)\./.test(request.op)) {
+                    let tools = this.tools.get(session.id);
+                    if (!tools) {
+                        tools = new SessionTools(session, socket as any, () => this.isPaused(session),
+                            () => this.gdbSession()?.id === session.id ? this.gdb.getLiveSessionId() : undefined);
+                        this.tools.set(session.id, tools);
+                    }
+                    data = await tools.request(request);
+                } else data = await this.request(session, request);
                 reply({ command: "unified", requestId: request.requestId, ok: true, data });
             } catch (error) { reply({ command: "unified", requestId: request?.requestId, ok: false, error: String(error) }); }
         });
@@ -91,7 +102,14 @@ export class UnifiedLiveWatch implements TreeViewProviderDelegate, vscode.Dispos
         register("stop", () => this.stopRecording());
         register("prompt", () => this.onCopyFirmwarePrompt());
         this.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW, this.tree));
+        this.subscriptions.push(vscode.debug.registerDebugAdapterTrackerFactory("mcu-debug", {
+            createDebugAdapterTracker: session => ({ onDidSendMessage: message => {
+                if (message.type === "event" && message.event === "stopped") setImmediate(() => void this.tools.get(session.id)?.onStop());
+            } }),
+        }));
         this.subscriptions.push(vscode.debug.onDidTerminateDebugSession(session => {
+            this.tools.get(session.id)?.dispose();
+            this.tools.delete(session.id);
             this.recorder?.disconnect(session.id);
             if (this.recorder?.fields.some(f => f.sessionId === session.id)) void this.stopRecording().catch(error => vscode.window.showErrorMessage(String(error)));
             this.tree.refresh();
@@ -401,6 +419,8 @@ export class UnifiedLiveWatch implements TreeViewProviderDelegate, vscode.Dispos
     public recordStatus(): object { return { recording: !!this.recorder, file: this.recorder?.file ?? this.uiFile, pendingSave: !!this.uiFile && !this.recorder, variables: this.recorder?.fields ?? [] }; }
     public dispose(): void {
         this.disposed = true;
+        for (const tools of this.tools.values()) tools.dispose();
+        this.tools.clear();
         const index = this.gdb.mcpListeners.indexOf(this.gdbListener); if (index >= 0) this.gdb.mcpListeners.splice(index, 1);
         this.restore.reverse().forEach(restore => restore());
         this.subscriptions.forEach(subscription => subscription.dispose()); this.graph.dispose();

@@ -69,7 +69,7 @@ exports.run = async () => {
         assert(await guide('return d.body.textContent.includes("var read / write") && d.body.textContent.includes("record config");'));
         await vscode.commands.executeCommand('mcu-ai-debug.features.copy');
         const clipboard=await vscode.env.clipboard.readText();
-        for(const text of ['var read','var write','graph set','record config save','get_livewatch_variables','rsp-probe','serial serve']) assert(clipboard.includes(text),text);
+        for(const text of ['var read','var write','graph set','record config save','get_livewatch_variables','rsp-probe','serial serve','log watch','fault arm','trace can']) assert(clipboard.includes(text),text);
         results.sidebarGuide=true;fs.appendFileSync(base+'/progress.log','sidebar ready\n');
         class FakeAdapter {
             constructor(){this.emitter=new vscode.EventEmitter();this.onDidSendMessage=this.emitter.event;this.seq=1;}
@@ -84,8 +84,26 @@ exports.run = async () => {
                 if(r.command==='stackTrace')body={stackFrames:[],totalFrames:0};
                 if(r.command==='scopes')body={scopes:[]};
                 if(r.command==='variables')body={variables:[]};
+                if(r.command==='execute-command'){
+                    const c=a.command;
+                    const result=c.startsWith('-data-evaluate-expression')?{value:String(c.includes('$lr')?0xfffffff9:c.includes('$msp')?0x20000100:c.includes('ESR')?4:0x8000200)}:
+                        c.startsWith('-data-disassemble')?{asm_insns:[{line:'42'}]}:{bkpt:{number:c.startsWith('-dprintf')?'7':'9'}};
+                    body={miOutput:{resultRecord:{resultClass:'done',result}}};
+                }
+                if(['readMemory','readMemoryLive'].includes(r.command)){
+                    const b=Buffer.alloc(a.count);
+                    if(a.memoryReference==='0xe000ed28'){b.writeUInt32LE(0x8200);b.writeUInt32LE(0x40000000,4);b.writeUInt32LE(4,16);}
+                    else if(a.memoryReference==='0x20000100')b.writeUInt32LE(0x08001000,24);
+                    else if(a.memoryReference==='0x20001000'){
+                        const n=this.tick=(this.tick||0)+1;
+                        b.writeUInt32LE(n);b.writeUInt32LE(1000000,4);
+                        for(let i=0;i<n&&i<128;i++){b.writeUInt32LE(i*100+20,8+i*12);b.writeUInt32LE(10,12+i*12);b.writeUInt32LE(i+1,16+i*12);}
+                    }
+                    body={data:b.toString('base64')};
+                }
                 if(['evaluate','evaluateLive'].includes(r.command)){
-                    if(a.expression==='motor')body={result:'{...}',variablesReference:10,variableObject:{name:'motor',value:'{...}',type:'Motor',variablesReference:10,gdbVarName:'mock_motor'}};
+                    if(a.expression.startsWith('(unsigned long)&mwai_') && !a.expression.includes('_rx['))body={result:'0x20001000',variablesReference:0};
+                    else if(a.expression==='motor')body={result:'{...}',variablesReference:10,variableObject:{name:'motor',value:'{...}',type:'Motor',variablesReference:10,gdbVarName:'mock_motor'}};
                     else if(a.expression in values)body={result:values[a.expression],variablesReference:0,variableObject:{name:a.expression,value:values[a.expression],type:'float',variablesReference:0,gdbVarName:'mock_'+a.expression}};
                     else if(a.context==='repl')body={result:'',variablesReference:0};
                     else {this.send({type:'response',request_seq:r.seq,command:r.command,success:false,message:'unknown variable'});return;}
@@ -120,6 +138,21 @@ exports.run = async () => {
         await assert.rejects(cli(['var','write','G:motor.speed','foo()']),/写入值/);
         await assert.rejects(cli(['var','read','G:missing']),/unknown variable/);
         results.pausedReadWriteReadback=true;
+        const point=await cli(['log','add','motor.c:3','speed=%d','motor.speed']);
+        assert.equal(point.id,'p7');
+        adapter.event('output',{category:'console',output:'speed=17\n'});
+        assert.equal((await cli(['log','search','speed=17','--source','gdb'])).at(-1).message,'speed=17');
+        await cli(['log','remove',point.id]);
+        assert(calls.some(c=>c.arguments?.command==='-break-delete 7'));
+        assert.equal((await cli(['fault','can','hcan1'])).busOff,true);
+        await cli(['fault','arm']);
+        adapter.event('stopped',{reason:'breakpoint',threadId:1,allThreadsStopped:true});
+        await until(async()=>!!(await cli(['fault','status'])).last);
+        const diag=(await cli(['fault','status'])).last;
+        assert.equal(diag.faultPc,'0x08001000');assert.equal(diag.source[0].line,'42');
+        await cli(['fault','disarm']);
+        assert(calls.some(c=>c.arguments?.command==='-break-delete 9'));
+        results.printPointAndAutoFault=true;
         api.liveWatchProvider.constructor.session=session;api.liveWatchProvider.liveSessionId='mock-live';
         adapter.event('continued',{threadId:1,allThreadsContinued:true});
         await until(()=>binding.socket.record.status==='running');
@@ -131,6 +164,26 @@ exports.run = async () => {
         assert(calls.some(c=>c.command==='setExpressionLive'));
         assert(!calls.some(c=>c.command==='pause'),'tools must not pause the running MCU');
         results.runningLiveReadWrite=true;
+        const watch=await cli(['log','watch','motor.speed','--when','>10','--interval','50']);
+        assert((await cli(['log','read','--source','watch'])).some(x=>x.message.includes('motor.speed=17')));
+        await cli(['log','remove',watch.id]);
+        assert.equal((await cli(['fault','heartbeat','motor.speed','--interval','50'])).changed,false);
+        const file=folder.uri.fsPath+'/timing.c';
+        fs.writeFileSync(file,'void tick(void){}');
+        await cli(['trace','add','tick','--file','timing.c'],false);
+        const hal=folder.uri.fsPath+'/hal.c';
+        fs.writeFileSync(hal,'int HAL_CAN_GetRxMessage(void *hcan,void *pHeader){return HAL_OK;}');
+        await cli(['trace','can','--bus','CAN1','--id','0x201','--file','hal.c'],false);
+        const capture=await cli(['trace','start','--interval','30','--duration','2']);
+        assert.equal(capture.unavailable.length,1);
+        assert.equal(capture.points.length,1);
+        await sleep(180);
+        const report=await cli(['trace','stop']);
+        assert.equal(report.points[0].durationUs.mean,10);assert.equal(report.points[0].periodUs.mean,100);
+        await cli(['trace','remove','--all','--file','timing.c'],false);
+        await cli(['trace','remove','--all','--file','hal.c'],false);
+        assert.equal(fs.readFileSync(file,'utf8'),'void tick(void){}');
+        results.runningWatchHeartbeatTrace=true;
         await cli(['watch','add','motor.speed','motor.kp','motor.ignored','motor']);
         await api.liveWatchProvider.refresh();
         const source={sessionId:session.id,sessionName:session.name,transport:'UART',port:'/dev/mockUART',label:'UART'};
@@ -155,7 +208,7 @@ exports.run = async () => {
         feed({rpm:4100,private:888,group:{gain:4},arr:[2,3]});
         await cli(['record','stop']);
         const csv=fs.readFileSync(output,'utf8');assert.equal(csv.trim().split('\n').length,3);assert(csv.includes('[G] motor.speed')&&csv.includes('[J] JSON.rpm'));
-        assert(!csv.includes('ignored')&&!csv.includes('private')&&!csv.includes('1234')&&!csv.includes('888'));
+        assert(!csv.includes('ignored')&&!csv.includes('private')&&!csv.includes('"1234"')&&!csv.includes('"888"'));
         await assert.rejects(cli(['record','start','--profile','selected','--output',output]),/EEXIST/);
         results.strictMixedCsv=true;fs.appendFileSync(base+'/progress.log','csv ready\n');
         // Real tree/graph webviews, not HTML snapshots or mocked VS Code APIs.
@@ -214,7 +267,7 @@ exports.run = async () => {
             await api.unifiedLiveWatch.stopRecording();
             assert.equal(api.unifiedLiveWatch.recordStatus().pendingSave,false);
         }finally{vscode.window.showQuickPick=originalPick;vscode.window.showSaveDialog=originalSave;}
-        assert(fs.readFileSync(uiOutput,'utf8').includes('4300'));assert(!fs.readFileSync(uiOutput,'utf8').includes('900'));
+        assert(fs.readFileSync(uiOutput,'utf8').includes('"4300"'));assert(!fs.readFileSync(uiOutput,'utf8').includes('"900"'));
         results.profileRecordingUI=true;
         const manualOutput=base+'/manual-ui.csv';fs.rmSync(manualOutput,{force:true});
         try {
@@ -231,7 +284,7 @@ exports.run = async () => {
         } finally {vscode.window.showQuickPick=originalPick;vscode.window.showSaveDialog=originalSave;}
         const manualCsv=fs.readFileSync(manualOutput,'utf8');
         assert(manualCsv.includes('[G] motor.kp')&&manualCsv.includes('[J] JSON.rpm'));
-        assert(!manualCsv.includes('98765')&&!manualCsv.includes('motor.speed'));
+        assert(!manualCsv.includes('"98765"')&&!manualCsv.includes('motor.speed'));
         results.manualRecordingUI=true;
         assert.equal(fs.readFileSync(folder.uri.fsPath+'/.vscode/launch.json','utf8'),beforeConfig);
         assert(!calls.some(c=>['reset-device','restart','launch'].includes(c.command)));

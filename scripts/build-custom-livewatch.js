@@ -76,8 +76,8 @@ async function build() {
     if (workbench) {
         for (const key of ["name", "publisher", "displayName", "author", "version", "icon"]) pkg[key] = identity[key];
         for (const key of ["repository", "homepage", "bugs", "qna"]) delete pkg[key];
-        pkg.description = "AI 参与的 MCU 调试工作台：指定变量读写、统一 G/J Live Watch、混合曲线、AI 列表录制与设备诊断。";
-        pkg.customBuild = "workbench-20261203-project-completion";
+        pkg.description = "AI 参与的 MCU 调试工作台：指定变量读写、统一 G/J Live Watch、曲线录制、终端打印、故障诊断与 CAN 耗时分析。";
+        pkg.customBuild = "workbench-20261219-ai-tools";
         for (const file of ["workbench-icon.svg", "workbench-icon.png", "workbench-sidebar.svg"])
             fs.copyFileSync(path.join(root, "packages/mcu-debug/images", file), path.join(output, "images", file));
         for (const containers of Object.values(pkg.contributes.viewsContainers)) for (const container of containers) {
@@ -93,7 +93,7 @@ async function build() {
     for (const file of ["AGENT-GUIDE.md", "JSON-WATCH-PROMPT.txt"]) fs.copyFileSync(path.join(root, "packages/mcu-debug/support", file), path.join(output, "support", file));
     fs.writeFileSync(path.join(output, "readme.md"), "# MCU AI Debug\n\n在 VS Code 中执行“Developer: Reload Window（重载窗口）”启用新版。\n\n" + fs.readFileSync(path.join(output, "support/AGENT-GUIDE.md"), "utf8"));
     const changelog = path.join(output, "changelog.md");
-    fs.writeFileSync(changelog, "# 自定义更新：统一 Live Watch（2026-12-03）\n\n- 原构建任务失败后才补全缺失的构建配置、.clangd 和 .gitignore，保留现有文件并只重试一次。\n- Live Watch 仅顶层变量显示 G/J 标识，所有子成员不重复显示。\n- 新工程缺少或写错 GDB 服务器类型时提供中文配置引导，取消时不启动调试；保留已有有效配置。\n- 统一 GDB / JSON 变量面板，以 G / J 区分来源。\n- 支持 G / J 混合曲线与结构体、数组字段选择。\n- 新增 AI 变量读写、曲线编辑与明确列表录制 CLI。\n- 移除批量编辑、快照按钮；录制按钮切换为停止后保存。\n- 新增侧栏功能列表和完整中文 AI 工具指南。\n- 保留既有 GDB、初始化脚本、OpenOCD 默认配置及按失败重试修复。\n\n" + fs.readFileSync(changelog, "utf8"));
+    fs.writeFileSync(changelog, "# 0.2.0（2026-12-19）\n\n- 新增 log 终端打印和检索、fault 异常诊断、trace 可撤销插桩与 CAN 分析。\n- 更新侧栏与内置中文 AI 指南。\n\n# 自定义更新：统一 Live Watch（2026-12-03）\n\n- 原构建任务失败后才补全缺失的构建配置、.clangd 和 .gitignore，保留现有文件并只重试一次。\n- Live Watch 仅顶层变量显示 G/J 标识，所有子成员不重复显示。\n- 新工程缺少或写错 GDB 服务器类型时提供中文配置引导，取消时不启动调试；保留已有有效配置。\n- 统一 GDB / JSON 变量面板，以 G / J 区分来源。\n- 支持 G / J 混合曲线与结构体、数组字段选择。\n- 新增 AI 变量读写、曲线编辑与明确列表录制 CLI。\n- 移除批量编辑、快照按钮；录制按钮切换为停止后保存。\n- 新增侧栏功能列表和完整中文 AI 工具指南。\n- 保留既有 GDB、初始化脚本、OpenOCD 默认配置及按失败重试修复。\n\n" + fs.readFileSync(changelog, "utf8"));
     for (const file of ["webview-tree.js", "watch-picker.js", "live-watch-graph.js", "live-watch-graph.html"]) {
         const target = path.join(output, "resources", file);
         let content = translateText(fs.readFileSync(target, "utf8")).replace('<html lang="en">', '<html lang="zh-CN">');
@@ -108,6 +108,7 @@ async function build() {
     if (workbench) {
         for (const file of ["dist/unified-livewatch.js", "dist/mcu-ai-debug-cli.js", "dist/legacy-ai-cli.js", "support/AGENT-GUIDE.md", "support/JSON-WATCH-PROMPT.txt", "readme.md", "changelog.md"])
             fs.writeFileSync(path.join(output, file), brandText(fs.readFileSync(path.join(output, file), "utf8")));
+        fs.appendFileSync(path.join(output, "support/skills/mcu-ai-debug-fw/SKILL.md"), "\n## Workbench 0.2.0 中文 CLI 指南\n\n详见 [内置 AI 指南](../../AGENT-GUIDE.md)。使用 log add/watch/read/search 打印和查找日志，fault arm/analyze/can/heartbeat 诊断故障，trace add/can/start/report/remove 测时。写入测点前先用 --dry-run。\n");
         fs.appendFileSync(path.join(output, "readme.md"), "\n## 项目来源与兼容性\n\n由 norlive666 定制，基于 [MCU AI Debug](https://github.com/Runzelee/mcu-ai-debug)；保留原有许可证和上游贡献者说明。\n\n为沿用现有工程，保留 `type: mcu-debug`、`mcu-ai-debug` / `mcu-debug` CLI 与设置标识。安装时请禁用旧版 MCU AI Debug，避免重复注册调试器、命令及视图。\n");
     }
     console.log(output);

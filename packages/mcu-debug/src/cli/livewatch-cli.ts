@@ -1,3 +1,4 @@
+import { toolCommand } from "./ai-tools";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as net from "node:net";
@@ -6,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { SessionRegistry, selectSession } from "../common/session-registry";
 import { selection, readProfiles, saveProfile } from "../common/unified-watch";
 
-export const HELP = `MCU AI Debug：统一 Live Watch 工具
+export const HELP = `MCU AI Workbench · AI 调试工具
 
 用法（输出均为 JSON，失败退出码为 1）：
   var read G:motor.pid.kp G:motors[0].speed --session ID
@@ -25,6 +26,21 @@ export const HELP = `MCU AI Debug：统一 Live Watch 工具
   record start --profile pid --output data.csv --session ID
   record start --file variables.json --output data.csv --session ID
   record status|stop --session ID
+  log read [--source all|gdb|server|rtt|uart|watch|fault] [--lines 50]
+  log search ERROR [--source uart] [--lines 50]
+  log add motor.c:42 "speed=%d" motor.speed
+  log watch motor.speed [--interval 200] [--when '>100']
+  log list | log remove ID|--all
+  fault arm|disarm|status | fault analyze [--file fault.json]
+  fault can hcan1 --kind bxcan|fdcan | fault heartbeat motor.rxCount [--interval 500]
+  trace add FUNCTION [--file main.c] [--dry-run]
+  trace can --bus CAN1 --id 0x201 [--tx-id 0x200] [--file HAL.c] [--dry-run]
+  trace list | trace remove ID|--all [--dry-run]
+  trace start [--duration 10] [--interval 50] [--file main.c]
+  trace status|stop | trace report [--file events.json]
+
+在线命令可加 --session ID，间隔为毫秒，采集时长为秒。插桩会更改工程 C 源码，需重新编译烧录。
+log add 和 fault arm/disarm 需要暂停。打印点可能扰动实时性，测时请用 trace。
 
 variables.json：{"variables":[{"source":"G","expression":"motor.pid.kp"},
   {"source":"J","watch":"JSON","path":["motor","rpm"],"transport":"UART","endpoint":"/dev/ttyACM0"}]}
@@ -122,7 +138,9 @@ export function rpc(endpoint: string, request: object, timeout = 20000): Promise
 }
 export async function run(argv = process.argv.slice(2)): Promise<void> {
     if (!argv.length || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return; }
-    const request = parseCommand(argv);
+    const tool = ["log", "fault", "trace"].includes(argv[0]) ? toolCommand(argv) : undefined;
+    if (tool && "data" in tool) { process.stdout.write(JSON.stringify({ ok: true, data: tool.data }, null, 2) + "\n"); return; }
+    const request: ParsedCommand = tool?.request ?? parseCommand(argv);
     let data: unknown;
     if (request.op === "record.config.list") data = readProfiles(request.cwd);
     else if (request.op === "record.config.save") data = saveProfile(request.cwd, request.name as string, request.variables as any);

@@ -12,6 +12,80 @@ F5 始终先使用原有配置。成功时不替换探针或配置。仅在识�
 
 使用插件生成的 STM32 构建任务时，F5 先执行原任务。只有任务失败（或任务缺失）后才检查并补全配置，再重试一次；成功时不额外检查或改动配置文件。可补全缺失的根 `CMakeLists.txt`、构建配置、`.clangd` 和 `.gitignore`，已有文件不覆盖。CubeMX 子目录和工具链仍在时，复用其源码清单及目标芯片参数；保留 launch.json 中的 ELF 名称，并从已有编译数据库恢复已知的自定义源码和头文件目录。工程首次生成后，务必核对自定义源文件与编译选项。取消构建或重试失败时不启动烧录。
 
+## AI 终端打印与检索
+
+以下在线命令都使用同一个 F5 会话。用 `--session ID` 选定会话。先检查已有输出，再决定是否增加打印。命令前缀为 `mcu-ai-debug`。
+
+```sh
+mcu-ai-debug log read --source uart --lines 50 --session ID
+mcu-ai-debug log search ERROR --source rtt --lines 20 --session ID
+mcu-ai-debug log add motor.c:42 "speed=%d kp=%.2f" motor.speed motor.kp --session ID
+mcu-ai-debug log watch motor.speed --interval 200 --when '>100' --session ID
+mcu-ai-debug log list --session ID
+mcu-ai-debug log remove w1 --session ID
+```
+
+- `log read`、`log search` 读取当前会话共享的最近约 64 KiB 消息。区分大小写，默认最后 50 行，可选 1–500 行。来源可选 `all / gdb / server / uart / rtt / watch / fault`。串口和 RTT 需要先在插件中接通。持续查看输出用 `attach --session ID`。
+- `log add` 在暂停时设置 GDB 动态打印点，继续后每次命中打印。无需改固件。用带调试信息的源码位置，检查返回的实际行号。仅接受数值、字符和指针格式，参数使用简单变量或成员。会消耗断点资源，可能短暂中断 CPU，避免用于实时控制热路径。
+- `log watch` 按 50–10000 ms 间隔读取一个全局变量，运行时要求 GDB Live Watch。可省略 `--when`，支持 `> >= < <= == !=` 加数字。VS Code 的“输出 → MCU AI · 会话名”及 CLI 可查看结果。读取失败会停止该项。按返回 ID 删除，`log remove --all` 清除该会话内本工具添加的打印项。删除动态打印点需暂停。
+
+## 自动故障诊断
+
+```sh
+mcu-ai-debug fault arm --session ID
+mcu-ai-debug fault status --session ID
+mcu-ai-debug fault analyze --session ID
+mcu-ai-debug fault disarm --session ID
+mcu-ai-debug fault can hcan1 --kind bxcan --session ID
+mcu-ai-debug fault can hfdcan1 --kind fdcan --session ID
+mcu-ai-debug fault heartbeat motor.rxCount --interval 500 --session ID
+mcu-ai-debug fault analyze --file fault.json
+```
+
+- Cortex-M3/M4/M7 上，暂停后 `fault arm` 给 `HardFault_Handler` 原始入口加断点。继续运行后，命中入口自动读取 CFSR、HFSR、有效地址、调用栈并尝试根据 EXC_RETURN、MSP/PSP 恢复异常 PC 和源码。保持暂停，查看 `fault status` 的最近报告或 `log read --source fault`。`fault disarm` 在暂停时只删除本工具设的异常断点。工具不会自动复位或继续执行。
+- 已暂停可直接 `fault analyze`。不在入口、栈损坏、非精确总线错误或缺少符号时，报告可能没有可靠的故障行。离线文件示例为 `{"cfsr":"0x8200","hfsr":"0x40000000","bfar":4,"stackedPc":"0x08001000"}`，可附 `mmfar`。寄存器有效位决定是否展示地址。
+- `fault can` 在暂停时读取 HAL 句柄中的控制器状态、总线关闭、错误被动、告警、收发错误计数及最后错误码。先核对控制器类型。读取 FDCAN PSR/ECR 可能清除部分状态或计数，请避免与固件诊断同时读取。
+- `fault heartbeat` 需要运行中的 Live Watch，在 50–10000 ms 内对比两次递增计数。用接收计数检查设备更新，用控制循环计数检查任务进展。结合日志、总线状态与预期周期判断。两次相同只能说明未观察到变化，不能据此认定离线或死锁。
+
+## 耗时、控制周期与 CAN 分析
+
+在工程根目录运行，或传 `--cwd 工程目录`。仅在用户要求修改源码时插桩，先保存编辑器文件并预览。支持 UTF-8 的普通 C 函数、GCC 兼容 ARMv7-M / ARMv7E-M、可用的 DWT CYCCNT 和正确的 `SystemCoreClock`。宏生成的定义、裸函数、递归及并发重入函数不适用。避免给启动、时钟初始化或故障处理函数插桩。
+
+```sh
+mcu-ai-debug trace add ControlLoop --file Core/Src/main.c --dry-run
+mcu-ai-debug trace add ControlLoop --file Core/Src/main.c
+mcu-ai-debug trace add SysTick_Handler
+mcu-ai-debug trace can --bus CAN1 --id 0x201 --tx-id 0x200
+mcu-ai-debug trace list
+# 重新编译并烧录带测点的固件，F5 启用 GDB Live Watch 后运行
+mcu-ai-debug trace start --duration 10 --interval 50 --session ID
+mcu-ai-debug trace status --session ID
+mcu-ai-debug trace stop --session ID
+mcu-ai-debug trace report --session ID
+mcu-ai-debug trace remove 测点ID --dry-run
+mcu-ai-debug trace remove 测点ID
+```
+
+1. `trace add` 在函数入口和退出路径计时，含提前返回和被中断的时间。`trace can` 在 HAL 读帧成功路径按总线、帧 ID 过滤，`--tx-id` 可选，同时记录发送入队成功路径。H7 可用 `--bus FDCAN1`。ID ≤ 0x7ff 按标准帧，其余按扩展帧。只支持标准 HAL 命名和接口。可用 `--file` 限定到具体 .c 文件。`--dry-run` 不写文件。
+2. 测点会启用 DWT，每点占约 1.51 KiB RAM，有少量执行开销。M7 开启数据缓存时确保探针可见测点所在内存。`trace start` 从当前序号开始，每点 128 个槽，支持 1–8 个测点。采集时长 1–300 秒，轮询间隔 20–2000 ms，单点最多 5 万条。到时自动停，提前结束用 `trace stop`。报告仅在当前会话保存，结束 F5 前请读取。
+3. 先检查 `unavailable`（未解析的测点，例如链接器移除未使用的 HAL 函数）、`error`、`dropped`、`invalid` 和 `ambiguousTiming`。丢样时缩短轮询间隔或减少测点。无效样本需核对 DWT 是否可用、时钟与内存可见性。采集中不要复位、改频或长时间暂停。周期应短于计数器半圈。`durationUs` 为调用耗时，`periodUs` 为函数进入周期或 HAL 成功返回周期。报告提供数量、最小、平均、最大、P95、P99 和标准差。`nextFeedbackGapUs` 是发送入队成功到下一次 HAL 读帧成功的间隔，周期反馈可能与指令无关。
+4. 同一条 CAN 命令的收发测点共用 ID。按 ID 撤销或用 `trace remove --all` 移除全部，保留插桩块外的代码。块被手工修改时拒绝删除。撤销后重新编译、烧录才会移除板上的测量代码。插桩不会自动改 F5 配置或烧录。
+
+### 带事务标识的真实收发记录
+
+运行 `mcu-ai-debug trace report --file events.json`，也支持每行一个对象的 JSONL。示例数据如下。
+
+```json
+[
+  {"bus":"CAN1","id":"0x200","event":"submit","us":100,"seq":7},
+  {"bus":"CAN1","id":"0x200","event":"tx","us":120,"seq":7},
+  {"bus":"CAN1","id":"0x201","event":"rx","us":380,"seq":7},
+  {"bus":"CAN1","id":"0x201","event":"isr","us":510,"seq":7}
+]
+```
+
+使用同一时钟、按微秒递增排列。`submit` 为提交，`tx` 和 `rx` 为实际收发帧起点，`isr` 为接收中断入口。只有协议或采集端能确认配对时才填写同一总线内唯一的事务号 `seq`。不能用帧 ID 或出现顺序代替事务号。示例得到排队 20 µs、请求到应答帧起点 260 µs、接收帧起点到中断 130 µs。最后一项包含帧传输时间。无事务号时仅统计接收周期。测总线真实时间需另行获取控制器硬件时间戳或总线分析仪记录。
+
 ## 统一 Live Watch
 
 同一个 Live Watch 面板显示两种数据：`[G]` 为 GDB 读取的固件变量；`[J]` 为 RTT / UART 收到的 JSON 遥测。结构体和数组可以展开。JSON 遥测只读，不能通过修改界面缓存改变固件。
@@ -163,5 +237,5 @@ G / J 混合曲线和明确列表文件录制使用本文新 CLI。不要因为�
 
 <!-- agent-prompt -->
 ```text
-使用 MCU AI Debug 的内置 CLI。先运行 mcu-ai-debug sessions --json，选择用户工程唯一的 F5 会话，并对后续命令显式传 --session ID。统一 Live Watch 的 G 表示 GDB 变量，J 表示只读 JSON 遥测。用 watch list 检查变量来源，用 var read 读取指定变量；仅在用户要求时用 var write 修改指定可写标量并核对返回的读回结果。用 graph set/add/remove 编辑 G/J 混合曲线。用户要求录制时，将明确的变量列表写入 variables.json，再用 record config save 保存命名配置，用 record start --profile 名称 --output 文件 --session ID 录制，只记录所选变量。用 record stop 等待文件写完。不要修改原来正确的 launch.json，不要因工具失败擅自复位或烧录，不把 JSON 缓存值说成新的硬件采样。完整参数见插件内置的中文 AI 使用指南和 mcu-ai-debug --help。
+使用 MCU AI Debug 的内置 CLI。先运行 mcu-ai-debug sessions --json，选择用户工程唯一的 F5 会话，并对后续命令显式传 --session ID。统一 Live Watch 的 G 表示 GDB 变量，J 表示只读 JSON 遥测。用 watch list 检查变量来源，用 var read 读取指定变量；仅在用户要求时用 var write 修改指定可写标量并核对返回的读回结果。用 graph set/add/remove 编辑 G/J 混合曲线。用户要求录制时，将明确的变量列表写入 variables.json，再用 record config save 保存命名配置，用 record start --profile 名称 --output 文件 --session ID 录制，只记录所选变量。用 record stop 等待文件写完。不要修改原来正确的 launch.json，不要因工具失败擅自复位或烧录，不把 JSON 缓存值说成新的硬件采样。通过 log read/search 检查日志，按需 log add/watch 增加打印。用 fault arm/status/analyze 分析异常，fault can/heartbeat 核查总线和计数器。仅在授权后使用 trace add/can 插桩，先 --dry-run，再编译烧录，使用 trace start/report 获取耗时并按 ID 撤销。不要把周期反馈当作指令应答。完整参数见插件内置的中文 AI 使用指南和 mcu-ai-debug --help。
 ```
