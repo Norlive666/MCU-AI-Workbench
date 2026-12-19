@@ -1,0 +1,167 @@
+# MCU AI Debug 中文使用指南
+
+本指南列出插件向 AI 开放的全部入口。优先使用 CLI 的结构化 JSON 结果。所有示例变量名均为示例，操作前应核对用户工程中的真实定义。
+
+## 从现有 F5 会话开始
+
+用户按 F5 后，执行 `mcu-ai-debug sessions --json` 查看会话。选定 `kind: "f5"` 的条目，后续命令传 `--session ID`。ID 可用唯一前缀。没有指定 ID 时只匹配当前工作目录的唯一会话；多个匹配会报错，不自动选第一个。CLI 断开连接不结束 F5。
+
+F5 始终先使用原有配置。成功时不替换探针或配置。仅在识别到“未找到探针”后临时切换 ST-LINK / CMSIS-DAP 重试一次；不写回 launch.json。自定义配置、权限错误和目标连接错误不自动替换。
+
+调试配置按工程保存。打开另一个未配置的工程时，F5 会提示生成 STM32 配置或打开本工程的调试配置；选择芯片、探针及 ELF 后，再次按 F5。也可从侧栏“功能与 AI 工具”点击“为当前工程生成 STM32 配置”。不从其他工程复制未知硬件参数，不修改已有有效配置；取消配置不会启动 GDB 或烧录。
+
+使用插件生成的 STM32 构建任务时，F5 先执行原任务。只有任务失败（或任务缺失）后才检查并补全配置，再重试一次；成功时不额外检查或改动配置文件。可补全缺失的根 `CMakeLists.txt`、构建配置、`.clangd` 和 `.gitignore`，已有文件不覆盖。CubeMX 子目录和工具链仍在时，复用其源码清单及目标芯片参数；保留 launch.json 中的 ELF 名称，并从已有编译数据库恢复已知的自定义源码和头文件目录。工程首次生成后，务必核对自定义源文件与编译选项。取消构建或重试失败时不启动烧录。
+
+## 统一 Live Watch
+
+同一个 Live Watch 面板显示两种数据：`[G]` 为 GDB 读取的固件变量；`[J]` 为 RTT / UART 收到的 JSON 遥测。结构体和数组可以展开。JSON 遥测只读，不能通过修改界面缓存改变固件。
+
+| CLI 工具 | 参数与作用 |
+| --- | --- |
+| `sessions --json` | 列出 F5、独立 CLI 和 Cockpit 会话及工作目录、状态、ID。 |
+| `watch list --session ID` | 列出当前已缓存的 G / J 叶子变量、选择项、来源、时间及连接状态。不主动读取硬件。未展开的 GDB 子成员需先展开或按变量名读取。 |
+| `watch add motor.pid.kp motor.pid.ki --session ID` | 将明确指定的 GDB 变量加入面板；支持结构体成员和固定数组下标。 |
+| `watch remove motor.pid.ki --session ID` | 从面板删除指定 GDB 表达式，不改固件。 |
+| `var read G:motor.pid.kp G:motors[0].speed --session ID` | 主动读取指定变量，返回调试器结果；不会自动暂停、复位或烧录。运行中读取需要该会话已启用 GDB Live Watch；未启用时仅允许已暂停会话。 |
+| `var read 'J:完整key' --session ID` | 读取 watch list 返回的 JSON key 对应的最后一个已接收值，附带样本时间和来源。不是新的硬件采样。 |
+| `var write G:motor.pid.kp 1.25 --session ID` | 只修改指定的一个可写标量，并重新读取，返回修改前后的结果。变量可为结构体叶子成员或固定下标数组元素。数值可用十进制、十六进制、浮点数、布尔值、枚举名或单个字符。函数调用、脚本和任意调试命令不作为写入值接受。 |
+
+`var read` 与 `var write` 的 G 变量名仅接受变量、`.` / `->` 成员访问和固定非负数组下标，不执行函数调用。结构体可以读取，整体写入结构体或数组会被拒绝。写入失败和读回失败会返回非零退出码，不能声称成功。
+
+## AI 添加和编辑曲线
+
+| CLI 工具 | 作用 |
+| --- | --- |
+| `graph list --session ID` | 返回当前统一曲线选择的变量及来源。 |
+| `graph set G:motor.pid.kp G:motor.speed --session ID` | 替换所选会话的曲线变量列表，并打开曲线；其他会话的选择保留。 |
+| `graph add G:motor.current --session ID` | 保留已有变量并增加指定变量。 |
+| `graph remove G:motor.current --session ID` | 删除指定曲线变量。 |
+| `graph set --file variables.json --session ID` | 从明确列表加载 G / J 混合曲线变量。 |
+| `graph open --session ID` | 显示已有选择的曲线。 |
+| `graph clear --session ID` | 清空曲线变量选择。 |
+
+人工点击工具栏“打开曲线”时，也可以在同一个可展开变量树中选择 G / J。曲线和设备反馈诊断保留独立按钮、独立标签页。暂停曲线显示不停止 CSV 录制。
+
+## AI 配置与 CSV 录制
+
+AI 列表保存在工程的 `.vscode/livewatch-profiles.json`，与 launch.json 相互独立。配置可以在尚未开始调试时创建。只记录显式列出的叶子变量；录制开始后再加入 Live Watch 的变量不会自动增加 CSV 列。
+
+先创建 `variables.json`：
+
+```json
+{
+  "variables": [
+    { "source": "G", "expression": "motor.pid.kp" },
+    { "source": "G", "expression": "motor.speed" },
+    { "source": "J", "watch": "JSON", "path": ["motor", "rpm"], "transport": "UART", "endpoint": "/dev/ttyACM0" }
+  ]
+}
+```
+
+G / J 前缀防止同名变量混淆。`J:key` 可直接使用 watch list 返回的完整 key，但包含会话身份，适合当前调试。希望跨重启复用配置时使用 `watch`、`path`、`transport`、`endpoint` 对象。`watch` 为具名 JSON 的名称（如 `motor={...}` 中的 motor）；普通 JSON 行使用 `JSON`。数组下标在 path 中写字符串，如 `["motors", "0", "rpm"]`。RTT endpoint 是通道编号字符串，如 `"0"`；UART endpoint 是端口名。出现多个匹配时必须补充端点，不会合并来源。
+
+| CLI 工具 | 作用 |
+| --- | --- |
+| `record config list [--cwd 工程目录]` | 查看工程中的所有 AI 列表。 |
+| `record config save --name pid --file variables.json [--cwd 工程目录]` | 添加或替换名为 pid 的配置，只保存明确变量列表。 |
+| `record config delete --name pid [--cwd 工程目录]` | 删除指定配置。 |
+| `record config load --name pid --session ID` | 在所选会话检查并解析该列表，不开始录制。缺失、断开或歧义变量会报错，不回退为“全部变量”。 |
+| `record start --profile pid --output data.csv --session ID` | 加载指定配置并开始录制。 |
+| `record start --file variables.json --output data.csv --session ID` | 直接使用列表录制，无需保存配置。 |
+| `record status --session ID` | 查看是否录制、文件路径和固定变量列表。 |
+| `record stop --session ID` | 停止录制并等待文件写完。 |
+
+人工点击“开始 CSV 录制”后，可以选择“手动选择变量”或“加载 AI 配置的读取列表”。手动选择允许展开结构体或数组并只勾选叶子字段。不会把整个面板的所有变量默认纳入录制。开始后同一位置的按钮变为“停止录制并保存 CSV”；再次点击，停止采样后选择保存位置。取消保存会保留临时 CSV，再次点击可继续保存；重载窗口后也会保留待保存入口。AI CLI 的 --output 仍直接指定文件，record stop 等待写入完成。
+
+CSV 包含 `Timestamp`（毫秒）、`Source`（触发本行的 G / J）、`Session`（触发本行的调试会话）及所选变量列。G / J 采样异步，每行更新触发来源的值，其他列使用本次录制以来最后接收的值；尚未收到的值为空，不将不同来源误称为同步测量。断开所选调试会话时停止录制。已有文件拒绝覆盖。磁盘错误或写入积压超过 4 MiB 时停止并报告错误。
+
+输出路径以 `.jsonl` 结尾时保留 JSON Lines 录制，每行包含 timestamp、source、sessionId、values，同样仅含所选变量。
+
+## 原有交互调试工具
+
+这些入口继续保留，不会为读取变量另起一个烧录会话。
+
+| 入口 | 功能和用法 |
+| --- | --- |
+| `attach --session ID` | 接入现有 F5 或 CLI，标准输入接收 GDB / 元命令，标准输出为会话消息。Ctrl+C 只断开 CLI。 |
+| `manual run --session ID` | 显示人工 Start / Stop 交互；Start 后持续转发 GDB、RTT、UART，Stop 后结束交互。 |
+| `manual start --session ID` | 等待人工 Start，返回人工交互的状态和标识。 |
+| `manual status --session ID` | 查询人工交互状态。 |
+| `manual wait --session ID`、`manual stop --session ID` | 等待同一次人工 Stop。stop 不代替用户点击按钮。取消返回退出码 2。 |
+| `debug -c 配置名` | 使用原生 CLI 创建独立调试会话；会执行该配置对应的构建、连接和加载流程。仅在用户要求独立调试时使用。完整原生参数见 `mcu-ai-debug debug --help`。 |
+| `proxy ...` | 原生 Probe Agent / 远程探针管理。先执行 `mcu-ai-debug proxy --help` 查看实际子命令。 |
+| `mcu-debug ...` | 兼容入口，与 mcu-ai-debug 使用同一 CLI 分发。 |
+
+attach 模式可使用的命令：
+
+| 命令 | 作用 |
+| --- | --- |
+| `status` / `!!status` | 查询当前会话及可用 RTT / UART 流。 |
+| `pause` / `!!sigint` | 暂停目标。 |
+| `continue` / `c` / `cont` | 继续执行。 |
+| `reset` / `!!reset` | 复位目标。 |
+| `restart` / `!!restart` | 重新启动调试会话。 |
+| `exit` | 结束调试会话。它与断开 attach 不同。 |
+| 普通 GDB 命令 | 通过现有 REPL 发送，例如 `p motor.speed`、`x/16wx 0x24000000`、`info registers`、`bt`。写内存、修改变量和执行控制命令需与用户意图相符。优先使用 var read/write 的结构化工具读取或修改变量。 |
+| `!!send [流前缀] 内容` | 向已有 RTT / UART 流发送内容。流名称使用 status 返回值，存在多个流时不能猜测。 |
+| `!!livewatch read` | 原有 GDB 面板缓存快照接口。统一工具使用 watch list。 |
+| `!!livewatch add {"expression":"motor.speed","userRequested":true}` | 原有单个 GDB 表达式添加接口。 |
+| `!!livewatch remove {"expression":"motor.speed","userRequested":true}` | 原有表达式删除接口。 |
+| `!!NOTE:[JSON Patch 数组]` | 给当前会话维护调试笔记。 |
+| `!!AI-REQUEST:内容`、`!!AI-REQUEST-CLEAR`、`!!ai 内容` | 会话中的人工请求和 AI 状态消息。 |
+| `!!manual start|wait|status|stop --request-id 标识` | 人工交互底层协议。通常直接使用 manual CLI。 |
+
+CLI 新增工具通过同一会话的 `!!unified {"requestId":"唯一标识","op":"工具名",...}` 请求执行；JSON 回复包含 `command: "unified"`、相同 requestId、ok 及 data/error。工具名为本文的 var.read/write、watch.list/add/remove、graph.list/set/add/remove/clear/open、record.start/stop/status/config.load。配置文件的 list/save/delete 在 CLI 本地执行，不访问硬件。新脚本应调用命令行工具而非自行解析混杂的调试日志。
+
+## 原生 CLI 与探针工具
+
+这些命令继续转交随插件附带的 mdbg，不会自动接入现有 F5。以下列出可供 AI 使用的入口；`da-helper` 是适配器内部符号与反汇编协议，不作为人工命令使用。
+
+| 工具 | 参数与例子 |
+| --- | --- |
+| `debug` | `-c/--config 名称或索引`、`-j/--json launch路径`、`-s/--settings settings路径`、`-l/--log-file 日志路径`、`-d/--debug`、`--wait-for-client`、`--nostdin`（隐含等待客户端）、`-r/--script 脚本路径`、`--dump-config`、`--no-tui`（适合 AI 输出）。例：`mcu-ai-debug debug -c STM32 --no-tui`；会执行该配置的构建和调试加载流程。 |
+| `attach` | `--session ID` 接入共享会话；以 `sessions --json` 列表为准。Ctrl+C 断开客户端，不退出目标会话。 |
+| `proxy --status` | 查询本机 Probe Agent，不启动新代理。`--instance 名称` 选择实例。 |
+| `proxy` | 启动探针代理：`-H/--host 地址`（额外监听地址，仍监听回环）、`-p/--port 端口`（0 自动）、`-t/--token 令牌` 或 `MDBG_PROXY_TOKEN`、`--instance 名称`、`--idle-timeout 秒`（默认 18000）、`-d/--debug`、`--log-stderr`、`--log-dir 目录`。`--heartbeat` 是父进程看门狗参数，不用于普通 AI 调用。 |
+| `proxy --shutdown [--all]` | 优雅停止所选或全部代理。会影响使用该代理的调试连接，仅在用户要求时执行。 |
+| `proxy --close-serial 路径或all [--all]` | 强制关闭代理串口；影响现有串口使用者。 |
+| `serial list --json [--all]` | 以 JSON 列出本机串口；`--all` 包括通常被过滤的端口。 |
+| `serial serve --path /dev/ttyACM0 --baud 115200 --tcp-port 4242` | 打开指定串口并桥接 TCP；也可用 `--vidpid VID:PID`、`--serial 序列号` 或 `--match 描述文字` 唯一选择设备。附加参数：`--data-bits 5到8`、`--stop-bits 1或2`、`--parity none/even/odd`、`--flow-control none/software/hardware`、`--persist`（设备重连后等待并恢复）。优先复用插件已经打开的串口，避免抢占。 |
+| `rsp-probe --port 3333 --no-resume` | 诊断现有 GDB RSP 服务。可选 `--host 地址`（默认 127.0.0.1）、`--addr 地址`（默认 0xE0000000）、`--timeout 毫秒`（默认 2500）、`-v/--verbose`。不带 `--no-resume` 的测试可能恢复目标执行；只在用户要求诊断时使用。 |
+| `help`、各工具 `--help` | 查看当前二进制支持的精确参数。二进制原生帮助可能为英文，中文含义见本节。 |
+
+## 设备反馈诊断 CLI
+
+位于插件的 `support/device-diagnostics/cli.js`，可通过 `node 路径/cli.js --help` 获取实际参数：
+
+- `discover 源码.c [更多源码.c]`：扫描固件反馈接收代码，寻找可映射变量；不是硬件在线扫描。
+- `validate device-diagnostics.json`：检查设备诊断 JSON 配置。
+- `plan device-diagnostics.json [motors:编号 devices:编号 ...]`：生成明确诊断范围；motors 编号 0～11、devices 编号 0～31。
+- `report record.jsonl`：读取已经导出的 JSONL 诊断记录并生成报告；也兼容直接传入记录文件路径。
+
+设备诊断读取固件已解析的反馈变量；CAN/FDCAN、UART/USART、SPI、I²C 等均需固件已有变量映射。不把未观测误报为离线，不推断不存在的硬件字段。面板可以导出诊断采样和状态变化供离线分析。
+
+## 旧版 MCP 工具
+
+旧 MCP 默认关闭，已弃用；需要时由用户在设置中开启。通过“生成 MCP 配置”添加客户端配置。它的五个工具面向原有 GDB Live Watch，不提供统一 J 遥测工具：
+
+| 工具名 | 参数与作用 |
+| --- | --- |
+| `get_livewatch_variables` | `{}`：返回已加载的 GDB 面板变量缓存。 |
+| `add_livewatch_variable` | `{"expr":"motor.speed","userRequested":true}`：用户要求时添加表达式。 |
+| `expand_livewatch_struct` | `{"expr":"motor"}`：展开指定结构体或数组。 |
+| `record_livewatch_variables` | `{"duration_ms":5000}`：返回指定时长的 GDB 时序数据。 |
+| `record_livewatch_variables_manual` | `{}`：由人工点击开始、停止的 GDB 录制。 |
+
+G / J 混合曲线和明确列表文件录制使用本文新 CLI。不要因为旧 MCP 未启用而修改用户调试配置。
+
+## 返回值与执行约定
+
+新增工具成功：`{"ok":true,"data":...}`；失败：`{"ok":false,"error":"原因"}`，退出码 1。不要将超时、断开、部分失败或仅写入成功而读回失败报告为完整成功。
+
+先读取或列出来源，再做用户要求的修改。只操作明确选定会话和变量。新增曲线或录制列表不要求重生成 launch.json。GDB Live Watch 未启用时不会擅自暂停、复位或重新烧录。实体板操作仅在用户任务授权范围内进行。
+
+<!-- agent-prompt -->
+```text
+使用 MCU AI Debug 的内置 CLI。先运行 mcu-ai-debug sessions --json，选择用户工程唯一的 F5 会话，并对后续命令显式传 --session ID。统一 Live Watch 的 G 表示 GDB 变量，J 表示只读 JSON 遥测。用 watch list 检查变量来源，用 var read 读取指定变量；仅在用户要求时用 var write 修改指定可写标量并核对返回的读回结果。用 graph set/add/remove 编辑 G/J 混合曲线。用户要求录制时，将明确的变量列表写入 variables.json，再用 record config save 保存命名配置，用 record start --profile 名称 --output 文件 --session ID 录制，只记录所选变量。用 record stop 等待文件写完。不要修改原来正确的 launch.json，不要因工具失败擅自复位或烧录，不把 JSON 缓存值说成新的硬件采样。完整参数见插件内置的中文 AI 使用指南和 mcu-ai-debug --help。
+```

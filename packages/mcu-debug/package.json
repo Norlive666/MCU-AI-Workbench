@@ -1,10 +1,10 @@
 {
-  "name": "mcu-ai-debug",
-  "publisher": "Runzelee",
+  "name": "mcu-ai-workbench",
+  "publisher": "norlive666",
   "version": "0.1.5",
   "preview": false,
   "description": "MCU debugger with CLI AI cockpit, Live Watch graphing and recording; legacy MCP available as an opt-in.",
-  "displayName": "MCU-AI-Debug",
+  "displayName": "MCU AI Workbench",
   "keywords": [
     "MCU",
     "AI",
@@ -30,13 +30,13 @@
     "directory": "packages/mcu-debug"
   },
   "license": "MIT AND Apache-2.0",
-  "author": "Runze Lee <lhx060906@gmail.com>",
+  "author": "norlive666",
   "qna": "marketplace",
   "pricing": "Free",
   "extensionKind": [
     "workspace"
   ],
-  "icon": "images/mcu-ai-debug-128x128.png",
+  "icon": "images/workbench-icon.png",
   "activationEvents": [
     "onDebugResolve:mcu-debug",
     "onStartupFinished",

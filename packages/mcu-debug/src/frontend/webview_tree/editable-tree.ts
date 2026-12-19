@@ -68,8 +68,6 @@ export class EditableTreeViewProvider implements vscode.WebviewViewProvider {
             localResourceRoots: [this._extensionUri],
         };
 
-        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
-
         webviewView.webview.onDidReceiveMessage(async (data) => {
             if (this.options.readOnly && !["getChildren", "setExpanded", "copyFirmwarePrompt"].includes(data.type)) return;
             switch (data.type) {
@@ -78,7 +76,7 @@ export class EditableTreeViewProvider implements vscode.WebviewViewProvider {
                     break;
                 case "getChildren":
                     const children = await this._delegate.getChildren(data.element);
-                    this._view?.webview.postMessage({ type: "setChildren", element: data.element, children });
+                    if (this._view === webviewView) webviewView.webview.postMessage({ type: "setChildren", requestId: data.requestId, element: data.element, children });
                     break;
                 case "beginEdit":
                     const fieldName = data.field === "label" ? "Expression" : "Value";
@@ -169,6 +167,9 @@ export class EditableTreeViewProvider implements vscode.WebviewViewProvider {
                     break;
             }
         });
+        webviewView.onDidChangeVisibility(() => { if (webviewView.visible) this.refresh(); });
+        webviewView.onDidDispose(() => { if (this._view === webviewView) this._view = undefined; });
+        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
     }
 
     public refresh() {
@@ -189,7 +190,7 @@ export class EditableTreeViewProvider implements vscode.WebviewViewProvider {
         const codiconsUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "resources", "codicons", "codicon.css"));
 
         return `<!DOCTYPE html>
-        <html lang="en">
+        <html lang="zh-CN">
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">

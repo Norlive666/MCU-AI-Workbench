@@ -1,3 +1,39 @@
+# MCU AI Workbench
+
+面向 STM32 的 VS Code 调试扩展。AI 可以接入当前 F5 会话，读取变量、编辑曲线、录制指定数据，并查看 GDB、RTT 和串口输出。
+
+[下载 0.1.5 安装包](https://github.com/Norlive666/MCU-AI-Workbench/raw/refs/heads/main/vsix/mcu-ai-workbench-0.1.5.vsix) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
+
+## 安装
+
+在 VS Code 扩展视图的“…”菜单中选择“从 VSIX 安装”，选择下载的 `mcu-ai-workbench-0.1.5.vsix` 并重载窗口。扩展 ID 为 `norlive666.mcu-ai-workbench`。如果装有旧版 MCU AI Debug，请先禁用旧版，避免两个插件同时注册 `mcu-debug`。
+
+## 主要功能
+
+- F5 复用已有调试配置。插件生成的 STM32 构建任务失败后，才尝试补齐缺失配置并重试一次。
+- 在同一棵 Live Watch 树中查看 GDB 变量和 JSON 遥测。顶层的 `[G]` 和 `[J]` 标明来源，展开后直接显示成员名。
+- 通过 CLI 读写指定 GDB 变量、选择曲线、保存录制列表，或在侧栏手动选择变量并录制 CSV。
+- 使用已有调试会话接收 RTT 和 UART 数据，查看设备诊断结果。
+
+## 让 AI 接入调试会话
+
+先按 F5 启动调试，再用以下命令列出会话。将示例中的 `SESSION_ID` 换为目标工程对应的 ID。
+
+```sh
+mcu-ai-debug sessions --json
+mcu-ai-debug watch list --session SESSION_ID
+mcu-ai-debug attach --session SESSION_ID
+```
+
+`attach` 接入调试输出。按 Ctrl+C 断开客户端，F5 会话继续运行。命令行工具需要 Node.js 22 或更新版本。
+
+## 来源与许可
+
+本版本基于 [Runzelee/mcu-ai-debug](https://github.com/Runzelee/mcu-ai-debug) 的 `895e0f0` 和定制基础包构建，保留 [MCU-Debug](https://github.com/mcu-debug/mcu-debug) 的上游历史与[许可说明](LICENSE)。当前安装包的构建标识为 `workbench-20261203-project-completion`。部分后端功能来自预编译基础包，复现本版请按[定制构建步骤](BUILD-CUSTOM.md)操作。
+
+<details>
+<summary>上游项目原始说明（部分界面、命令和安装方式与本版不同）</summary>
+
 # MCU-AI-Debug: An Advanced UI and AI Integration Fork of MCU-Debug
 
 MCU-AI-Debug extends the [MCU-Debug](https://github.com/mcu-debug/mcu-debug) VS Code debugger with CLI access to existing debug sessions, editor integration, GDB and JSON Live Watch, snapshots, local recording, and real-time graphs. AI agents can use the same GDB, RTT and UART streams as the IDE through the `mcu-ai-debug` CLI.
@@ -219,3 +255,5 @@ Where individual source files include their own license headers, those headers a
 ### Disclaimer / non-affiliation
 
 This is an **unofficial fork** and is **not affiliated with or endorsed by** the upstream maintainers.
+
+</details>

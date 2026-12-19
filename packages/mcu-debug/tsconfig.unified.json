@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": "../..", "types": ["node"], "ignoreDeprecations": "6.0", "noEmit": true },
+  "include": [
+    "src/common/unified-watch.ts",
+    "src/cli/unified-main.ts",
+    "src/cli/livewatch-cli.ts",
+    "src/frontend/unified-livewatch.ts",
+    "src/frontend/workspace-config.ts"
+  ]
+}

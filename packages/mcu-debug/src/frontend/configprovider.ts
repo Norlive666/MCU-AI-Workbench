@@ -6,6 +6,7 @@ import { VscodeAdapter } from "./vscode-adapter";
 import { ensureProxyForLaunch, needsProxyExtension } from "./activate-proxy";
 import { SerialPortManager } from "../common/serial-manager";
 import { logger } from "../common/logger";
+import { ensureWorkspaceDebugConfiguration, runStm32BuildWithRecovery } from "./workspace-config";
 
 export class McuDebugConfigurationProvider implements vscode.DebugConfigurationProvider {
     private readonly base: McuDebugConfigurationProviderBase;
@@ -29,7 +30,9 @@ export class McuDebugConfigurationProvider implements vscode.DebugConfigurationP
         config: vscode.DebugConfiguration,
         _token?: vscode.CancellationToken,
     ): Promise<vscode.DebugConfiguration | undefined> {
-        return this.base.resolveDebugConfiguration(folder?.uri.fsPath, config as unknown as ConfigurationArguments & { [key: string]: any }) as Promise<vscode.DebugConfiguration | undefined>;
+        if (!(await ensureWorkspaceDebugConfiguration(folder, config))) return undefined;
+        const resolved = await this.base.resolveDebugConfiguration(folder?.uri.fsPath, config as unknown as ConfigurationArguments & { [key: string]: any });
+        return resolved ? runStm32BuildWithRecovery(folder, resolved as vscode.DebugConfiguration) : undefined;
     }
 
     public async resolveDebugConfigurationWithSubstitutedVariables(

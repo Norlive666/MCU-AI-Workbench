@@ -77,6 +77,7 @@ function getItemHtml(item) {
 }
 
 function generateItemContentHtml(item, isTopLevel) {
+    if (!isTopLevel && /^(G|J):/.test(item.id)) item = { ...item, label: item.label.replace(/^\[[GJ]\]\s*/, "") };
     if (item.id === "dummy-msg") {
         const copyHint = document.body.dataset.copyFirmwarePrompt === "true"
             ? ` <button id="copy-firmware-prompt" class="firmware-prompt-link" type="button" onclick="copyFirmwarePrompt(event)">Click to copy firmware prompt.</button>` : "";

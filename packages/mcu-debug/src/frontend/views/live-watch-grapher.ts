@@ -98,10 +98,17 @@ export class LiveWatchGrapher {
         return this.graphKeys;
     }
 
+    public configure(keys: string[]): void {
+        this.graphKeys = [...new Set(keys)];
+        this.pendingMessages = [];
+        if (!this.panel) { this.ready = false; this.createPanel(); }
+        else { this.panel.reveal(vscode.ViewColumn.Active); this.sendConfigure(); }
+    }
+
     private createPanel() {
         const showOptions = {
             preserveFocus: true,
-            viewColumn: vscode.ViewColumn.Beside,
+            viewColumn: vscode.ViewColumn.Active,
         };
         const viewOptions: vscode.WebviewOptions & vscode.WebviewPanelOptions = {
             retainContextWhenHidden: true,

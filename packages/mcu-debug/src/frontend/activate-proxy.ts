@@ -21,7 +21,7 @@ import { compareVersions, isPreReleaseVersion, PROXY_EXT_ID, PROXY_NAME, PROXY_P
 
 export { needsProxyExtension } from "./proxy-ext-policy";
 
-const OUR_EXT_ID = "Runzelee.mcu-ai-debug";
+const OUR_EXT_ID = "norlive666.mcu-ai-workbench";
 const NAG_DISMISSED_KEY = "mcu-debug.proxyInstallPrompt.dismissed";
 
 interface PingResult {
