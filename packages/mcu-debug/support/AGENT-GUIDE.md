@@ -204,6 +204,43 @@ CLI 新增工具通过同一会话的 `!!unified {"requestId":"唯一标识","op
 | `rsp-probe --port 3333 --no-resume` | 诊断现有 GDB RSP 服务。可选 `--host 地址`（默认 127.0.0.1）、`--addr 地址`（默认 0xE0000000）、`--timeout 毫秒`（默认 2500）、`-v/--verbose`。不带 `--no-resume` 的测试可能恢复目标执行；只在用户要求诊断时使用。 |
 | `help`、各工具 `--help` | 查看当前二进制支持的精确参数。二进制原生帮助可能为英文，中文含义见本节。 |
 
+## 线束图与设备诊断
+
+从侧栏“功能与 AI 工具”打开线束图，或在“设备诊断”页切换到“线束图”。离线时也能编辑。设计记录只写入工程的线束文件，不自动改诊断配置、F5 配置或固件。
+
+- 点击“＋ 模块”后输入名称，按 Enter 或点“应用”。拖动标题移动模块。选择模块可重命名、绑定反馈设备或删除。拖动空白处平移，用缩放按钮或 Ctrl 加滚轮调整大小。
+- 点击模块的“＋ 接口”。输入和输出的名称与类型默认均为“电源”，双向信号接口默认名称“信号线”、类型 CAN。名称与类型可以分别修改。在类型栏直接输入如 RS485，添加后本图会记住它。点击画布空白处也可预先添加自定义类型。用铅笔编辑或删除接口。
+- 依次点两个接口，自动分配可用的正整数线号。点击线中间的编号，输入 `01`、`P-03` 等再按 Enter，也可以断开。全图线号唯一，支持 1–16 个字符。输入只接一个输出，输出可分支。同类型信号线允许多点连接。类型名匹配仅做逻辑校验，需核实真实管脚、电平、极性、载流量和总线终端。
+- “从诊断导入”添加尚未绑定的设备及总线，不猜测实际连线。已有模块可手动选择“关联诊断设备”。同一诊断槽位仅绑定一个模块。切换车辆会切换图。诊断设备的地址等信息改变后，检查绑定并重新确认。
+- F5 后点击“开始诊断”。图上显示在线状态、可用的帧率与告警。虚线提示关联设备异常，不能据此断定线束断路。诊断表的“线束 / 测试点”列可跳到相关模块或线号。原诊断配置中的线号与图中线号分别保留，修改图不会覆盖原记录。停止、过期或没有有效读数时，不沿用旧的在线结论。
+
+### AI 线束 CLI
+
+在工程根目录执行，或加 `--cwd 工程目录`。默认图保存到 `.vscode/hardware-topology.json`。多车辆时显式传 `--profile device-diagnostics.车辆名.json`，对应 `.vscode/hardware-topology.车辆名.json`。旧版 `can-diagnostics.json` 使用 `.vscode/hardware-topology.can-diagnostics.legacy.json`。离线 CLI 不跟踪界面当前选择，请核对 `wiring list` 返回的 file 和 profile。
+
+```sh
+mcu-ai-debug wiring list
+mcu-ai-debug wiring add 分电板 --x 48 --y 52
+mcu-ai-debug wiring add 右轮电调 --x 356 --y 52
+mcu-ai-debug wiring port 分电板 --kind out
+mcu-ai-debug wiring port 右轮电调 --kind in
+mcu-ai-debug wiring connect 分电板.电源 右轮电调.电源 --number P-01
+mcu-ai-debug wiring add 主控板 --x 664 --y 52
+mcu-ai-debug wiring port 主控板 CAN2
+mcu-ai-debug wiring port 右轮电调
+mcu-ai-debug wiring connect 主控板.CAN2 右轮电调.信号线 --number 02
+mcu-ai-debug wiring type RS485
+mcu-ai-debug wiring port 主控板 通信口 --kind signal --type RS485
+mcu-ai-debug wiring check
+mcu-ai-debug wiring export --format csv --output chassis.csv
+```
+
+- `list` 返回模块、接口、线束、已保存类型与可绑定的 targets。可用模块名、`模块名.接口名` 或返回的完整 ID 指定对象。同名输入和输出请使用接口 ID。创建接口的 `--kind` 为 `in / out / signal`，省略时为 signal。省略接口名时自动命名。`--type` 可直接创建类型。
+- `wiring module 主控板 --name 主控 --x 60 --y 100` 移动或重命名。`wiring edit-port 主控.通信口 --name 数据口 --type RS485 --kind signal` 修改接口。已连接接口改动后仍需匹配，冲突时先断开。
+- `wiring number 02 03` 重新编号。`wiring disconnect 03` 断开指定线束。`wiring remove-port 主控.数据口` 删除接口，`wiring remove 主控` 删除模块，都会一并删除受影响的连线。删除前核对 ID 和范围。
+- `wiring import` 从当前诊断文件导入未绑定设备。手动用 `wiring bind 右轮电调 motors:0` 绑定，也可用 `devices:0`、`buses:0` 或 `none` 解绑。先核实设备与槽位，不按例子照搬。`wiring diagnose --session ID` 只读复用设备诊断面板正在采样的 F5 会话，返回模块状态、对应线号和诊断建议，不另起采样。
+- `check` 检查连接和失效绑定，`export` 导出含线号、类型和两端名称的 CSV，默认 `wiring.csv`，不覆盖已有文件。界面支持撤销、重做。CLI 修改会刷新已打开的图，外部编辑与未保存修改冲突时先核对文件再重新加载。
+
 ## 设备反馈诊断 CLI
 
 位于插件的 `support/device-diagnostics/cli.js`，可通过 `node 路径/cli.js --help` 获取实际参数：
@@ -237,5 +274,5 @@ G / J 混合曲线和明确列表文件录制使用本文新 CLI。不要因为�
 
 <!-- agent-prompt -->
 ```text
-使用 MCU AI Debug 的内置 CLI。先运行 mcu-ai-debug sessions --json，选择用户工程唯一的 F5 会话，并对后续命令显式传 --session ID。统一 Live Watch 的 G 表示 GDB 变量，J 表示只读 JSON 遥测。用 watch list 检查变量来源，用 var read 读取指定变量；仅在用户要求时用 var write 修改指定可写标量并核对返回的读回结果。用 graph set/add/remove 编辑 G/J 混合曲线。用户要求录制时，将明确的变量列表写入 variables.json，再用 record config save 保存命名配置，用 record start --profile 名称 --output 文件 --session ID 录制，只记录所选变量。用 record stop 等待文件写完。不要修改原来正确的 launch.json，不要因工具失败擅自复位或烧录，不把 JSON 缓存值说成新的硬件采样。通过 log read/search 检查日志，按需 log add/watch 增加打印。用 fault arm/status/analyze 分析异常，fault can/heartbeat 核查总线和计数器。仅在授权后使用 trace add/can 插桩，先 --dry-run，再编译烧录，使用 trace start/report 获取耗时并按 ID 撤销。不要把周期反馈当作指令应答。完整参数见插件内置的中文 AI 使用指南和 mcu-ai-debug --help。
+使用 MCU AI Debug 的内置 CLI。先运行 mcu-ai-debug sessions --json，选择用户工程唯一的 F5 会话，并对后续命令显式传 --session ID。统一 Live Watch 的 G 表示 GDB 变量，J 表示只读 JSON 遥测。用 watch list 检查变量来源，用 var read 读取指定变量；仅在用户要求时用 var write 修改指定可写标量并核对返回的读回结果。用 graph set/add/remove 编辑 G/J 混合曲线。用户要求录制时，将明确的变量列表写入 variables.json，再用 record config save 保存命名配置，用 record start --profile 名称 --output 文件 --session ID 录制，只记录所选变量。用 record stop 等待文件写完。不要修改原来正确的 launch.json，不要因工具失败擅自复位或烧录，不把 JSON 缓存值说成新的硬件采样。通过 log read/search 检查日志，按需 log add/watch 增加打印。用 fault arm/status/analyze 分析异常，fault can/heartbeat 核查总线和计数器。仅在授权后使用 trace add/can 插桩，先 --dry-run，再编译烧录，使用 trace start/report 获取耗时并按 ID 撤销。不要把周期反馈当作指令应答。使用 wiring list 核对工程和车辆，按要求用 wiring add/port/connect/number 编辑线束，用 wiring diagnose 查询采样中的设备及关联线号。设备无反馈时核对实际接线和供电。完整参数见插件内置的中文 AI 使用指南和 mcu-ai-debug --help。
 ```

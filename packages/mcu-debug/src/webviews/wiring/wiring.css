@@ -1,0 +1,361 @@
+body {
+    max-width: 1920px;
+    padding: 14px clamp(10px, 2vw, 30px);
+}
+[hidden] {
+    display: none !important;
+}
+#mw-tabs,
+.mw-row,
+.mw-toolbar,
+.mw-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+#mw-tabs {
+    gap: 18px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+    margin-bottom: 14px;
+}
+#mw-tabs button,
+#mw-tabs button:first-child {
+    border-radius: 0;
+    background: none;
+    color: var(--vscode-descriptionForeground);
+    padding: 8px 2px;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+#mw-tabs button[aria-pressed="true"] {
+    color: var(--vscode-foreground);
+    border-color: var(--vscode-focusBorder);
+    font-weight: 600;
+}
+.mw-info {
+    margin: 12px 0;
+    gap: 6px 16px;
+}
+.mw-info #vehicle-profile, .mw-info #status {
+    margin: 0;
+    padding: 0;
+}
+#mw-editor {
+    --edge: var(--vscode-panel-border);
+    --paper: var(--vscode-editor-background);
+    --text: var(--vscode-foreground);
+    --power: var(--vscode-charts-orange, #d5883a);
+    --signal: var(--vscode-charts-blue, #439bd7);
+    --focus: var(--vscode-focusBorder);
+    --block: var(--vscode-sideBar-background);
+}
+#mw-editor * {
+    box-sizing: border-box;
+}
+#mw-editor button {
+    font: inherit;
+    padding: 5px 9px;
+    background: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+}
+#mw-editor button.primary {
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+#mw-editor button:hover:not(:disabled) {
+    filter: brightness(1.12);
+    border-color: var(--focus);
+}
+#mw-editor .mw-toolbar {
+    margin-bottom: 10px;
+}
+#mw-editor .mw-tools {
+    margin-left: auto;
+    gap: 4px;
+}
+#mw-editor .mw-tools button {
+    min-width: 28px;
+}
+#mw-editor #mw-zoom {
+    min-width: 43px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+#mw-editor .mw-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 228px;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    overflow: hidden;
+}
+#mw-board {
+    position: relative;
+    height: clamp(370px, calc(100vh - 245px), 1000px);
+    overflow: auto;
+    background-color: var(--paper);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 18%, transparent) 0.8px, transparent 1px);
+    background-size: 20px 20px;
+    touch-action: none;
+    cursor: grab;
+}
+#mw-space {
+    position: relative;
+    overflow: hidden;
+}
+#mw-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    isolation: isolate;
+}
+#mw-lines {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+#mw-editor .mw-module {
+    position: absolute;
+    width: 216px;
+    padding: 0;
+    border: 1px solid var(--vscode-input-border, var(--edge));
+    background: var(--block);
+    color: var(--text);
+    border-radius: 8px;
+    box-shadow: 0 3px 9px var(--vscode-widget-shadow);
+    cursor: default;
+    z-index: 2;
+}
+#mw-editor .mw-module.selected {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    z-index: 3;
+}
+#mw-editor .mw-head {
+    display: flex;
+    align-items: center;
+    padding: 9px;
+    gap: 7px;
+    border-bottom: 1px solid var(--edge);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+#mw-editor .mw-head strong {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#mw-editor .mw-status {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    padding: 5px 12px 0;
+}
+#mw-editor .mw-port {
+    display: flex;
+    align-items: center;
+    position: relative;
+    padding: 0 8px;
+    gap: 3px;
+    min-height: 34px;
+}
+#mw-editor .mw-port.right {
+    flex-direction: row-reverse;
+}
+#mw-editor .mw-port button {
+    background: transparent;
+    color: var(--text);
+    padding: 4px;
+    line-height: 1.5;
+}
+#mw-editor .mw-port .mw-contact {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    text-align: left;
+}
+#mw-editor .right .mw-contact {
+    flex-direction: row-reverse;
+}
+#mw-editor .mw-contact span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#mw-editor .mw-contact small {
+    font-size: 11px;
+    color: var(--wire);
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#mw-editor .mw-contact .mw-dot {
+    position: absolute;
+    left: -7px;
+    top: calc(50% - 6px);
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--wire);
+    border-radius: 50%;
+    background: var(--block);
+}
+#mw-editor .right .mw-dot {
+    left: auto;
+    right: -7px;
+}
+#mw-editor .mw-contact.linked .mw-dot {
+    background: var(--wire);
+    box-shadow: inset 0 0 0 2px var(--block);
+}
+#mw-editor .mw-contact.armed {
+    background: var(--vscode-list-activeSelectionBackground);
+    color: var(--vscode-list-activeSelectionForeground);
+}
+#mw-editor .mw-contact.armed .mw-dot {
+    outline: 2px solid var(--wire);
+    outline-offset: 3px;
+}
+#mw-editor .mw-port .mw-pencil {
+    color: var(--vscode-descriptionForeground);
+    font-size: 15px;
+    padding: 1px 5px;
+}
+#mw-editor .mw-module .mw-new-port {
+    width: 100%;
+    border: 0;
+    border-radius: 0 0 8px 8px;
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    border-top: 1px solid var(--edge);
+    font-size: 12px;
+    padding: 7px;
+}
+#mw-editor .mw-new-port:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+#mw-editor .mw-number {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 2px 8px;
+    min-width: 28px;
+    background: var(--paper);
+    border: 1.5px solid var(--wire);
+    border-radius: 12px;
+    color: var(--text);
+    font: 600 12px/1.45 var(--vscode-editor-font-family);
+    z-index: 4;
+    white-space: nowrap;
+}
+#mw-editor .mw-number.selected {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+#mw-editor .mw-number.alert {
+    border-style: dashed;
+    color: var(--vscode-editorWarning-foreground);
+}
+#mw-inspect {
+    border-left: 1px solid var(--edge);
+    padding: 14px;
+    background: var(--block);
+    overflow-wrap: anywhere;
+    max-height: clamp(370px, calc(100vh - 245px), 1000px);
+    overflow: auto;
+}
+#mw-inspect h2 {
+    font-size: 14px;
+    margin-bottom: 12px;
+}
+#mw-inspect label {
+    display: block;
+    margin-bottom: 12px;
+}
+#mw-inspect input,
+#mw-inspect select {
+    display: block;
+    margin-top: 5px;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid var(--vscode-input-border, var(--edge));
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    font: inherit;
+    border-radius: 3px;
+}
+#mw-inspect p {
+    line-height: 1.55;
+    margin: 8px 0;
+}
+#mw-inspect .mw-del {
+    color: var(--vscode-errorForeground);
+    background: none;
+}
+#mw-editor .mw-key {
+    display: inline-block;
+    vertical-align: middle;
+    background: var(--wire);
+    width: 17px;
+    height: 3px;
+    margin: 0 6px 0 0;
+}
+#mw-editor .mw-bottom {
+    justify-content: space-between;
+    margin-top: 9px;
+    overflow-wrap: anywhere;
+}
+#mw-editor #mw-note {
+    flex: 1;
+    min-width: 130px;
+}
+#mw-editor .mw-chip {
+    margin: 3px 3px 1px 0;
+    font-size: 12px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+#mw-editor #mw-empty {
+    position: absolute;
+    top: 50px;
+    left: 8%;
+    width: 84%;
+    padding: 24px;
+    border-radius: 8px;
+    border: 1px dashed var(--edge);
+    background: var(--paper);
+    text-align: center;
+    line-height: 1.8;
+}
+#mw-editor #mw-empty strong {
+    display: block;
+    font-size: 16px;
+    margin-bottom: 5px;
+}
+.mw-jump {
+    margin: 3px 4px 0 0;
+    font-size: 12px;
+}
+@media (max-width: 760px) {
+    #mw-editor .mw-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #mw-inspect {
+        border: 0;
+        border-top: 1px solid var(--edge);
+        max-height: none;
+    }
+    #mw-board {
+        height: clamp(275px, 42vh, 390px);
+    }
+    #mw-editor .mw-tools {
+        margin-left: 0;
+    }
+}

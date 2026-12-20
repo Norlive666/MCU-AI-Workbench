@@ -1,3 +1,4 @@
+import { wiringCommand } from "./wiring-cli";
 import { toolCommand } from "./ai-tools";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -38,6 +39,17 @@ export const HELP = `MCU AI Workbench · AI 调试工具
   trace list | trace remove ID|--all [--dry-run]
   trace start [--duration 10] [--interval 50] [--file main.c]
   trace status|stop | trace report [--file events.json]
+
+  wiring list|check|import [--profile device-diagnostics.车辆.json] [--cwd 工程目录]
+  wiring add 模块名 [--x 48 --y 52] [--bind motors:0]
+  wiring module 模块名 [--name 新名称] [--x 100 --y 200]
+  wiring type 类型名 | wiring port 模块名 [接口名] [--kind in|out|signal] [--type CAN]
+  wiring edit-port 模块名.接口名 [--name 名称] [--type 类型] [--kind 方向]
+  wiring connect 模块A.接口 模块B.接口 [--number P01]
+  wiring number 旧线号 新线号 | wiring disconnect 线号
+  wiring bind 模块名 motors:0|devices:0|buses:0|none
+  wiring remove 模块名 | wiring remove-port 模块名.接口名
+  wiring export --format csv [--output wiring.csv] | wiring diagnose --session ID
 
 在线命令可加 --session ID，间隔为毫秒，采集时长为秒。插桩会更改工程 C 源码，需重新编译烧录。
 log add 和 fault arm/disarm 需要暂停。打印点可能扰动实时性，测时请用 trace。
@@ -138,7 +150,7 @@ export function rpc(endpoint: string, request: object, timeout = 20000): Promise
 }
 export async function run(argv = process.argv.slice(2)): Promise<void> {
     if (!argv.length || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return; }
-    const tool = ["log", "fault", "trace"].includes(argv[0]) ? toolCommand(argv) : undefined;
+    const tool = argv[0] === "wiring" ? wiringCommand(argv) : ["log", "fault", "trace"].includes(argv[0]) ? toolCommand(argv) : undefined;
     if (tool && "data" in tool) { process.stdout.write(JSON.stringify({ ok: true, data: tool.data }, null, 2) + "\n"); return; }
     const request: ParsedCommand = tool?.request ?? parseCommand(argv);
     let data: unknown;

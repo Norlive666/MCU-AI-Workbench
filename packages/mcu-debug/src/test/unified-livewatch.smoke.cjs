@@ -69,7 +69,7 @@ exports.run = async () => {
         assert(await guide('return d.body.textContent.includes("var read / write") && d.body.textContent.includes("record config");'));
         await vscode.commands.executeCommand('mcu-ai-debug.features.copy');
         const clipboard=await vscode.env.clipboard.readText();
-        for(const text of ['var read','var write','graph set','record config save','get_livewatch_variables','rsp-probe','serial serve','log watch','fault arm','trace can']) assert(clipboard.includes(text),text);
+        for(const text of ['var read','var write','graph set','record config save','get_livewatch_variables','rsp-probe','serial serve','log watch','fault arm','trace can','wiring connect','wiring diagnose']) assert(clipboard.includes(text),text);
         results.sidebarGuide=true;fs.appendFileSync(base+'/progress.log','sidebar ready\n');
         class FakeAdapter {
             constructor(){this.emitter=new vscode.EventEmitter();this.onDidSendMessage=this.emitter.event;this.seq=1;}
@@ -102,7 +102,8 @@ exports.run = async () => {
                     body={data:b.toString('base64')};
                 }
                 if(['evaluate','evaluateLive'].includes(r.command)){
-                    if(a.expression.startsWith('(unsigned long)&mwai_') && !a.expression.includes('_rx['))body={result:'0x20001000',variablesReference:0};
+                    if(a.expression==='(double)(uwTick)')body={result:String(Date.now()>>>0),variablesReference:0};
+                    else if(a.expression.startsWith('(unsigned long)&mwai_') && !a.expression.includes('_rx['))body={result:'0x20001000',variablesReference:0};
                     else if(a.expression==='motor')body={result:'{...}',variablesReference:10,variableObject:{name:'motor',value:'{...}',type:'Motor',variablesReference:10,gdbVarName:'mock_motor'}};
                     else if(a.expression in values)body={result:values[a.expression],variablesReference:0,variableObject:{name:a.expression,value:values[a.expression],type:'float',variablesReference:0,gdbVarName:'mock_'+a.expression}};
                     else if(a.context==='repl')body={result:'',variablesReference:0};
@@ -286,6 +287,80 @@ exports.run = async () => {
         assert(manualCsv.includes('[G] motor.kp')&&manualCsv.includes('[J] JSON.rpm'));
         assert(!manualCsv.includes('"98765"')&&!manualCsv.includes('motor.speed'));
         results.manualRecordingUI=true;
+const profile=folder.uri.fsPath+'/device-diagnostics.json';
+        const config=JSON.stringify({tick:'uwTick',motors:[{name:'右轮电调',slot:0,canId:513,bus:0,watch:{connected:'motor.online'}}],buses:[{name:'CAN2',slot:0}]});
+        fs.writeFileSync(profile,config);
+        adapter.config.liveWatch={enabled:true};
+        values['(double)(motor.online)']='1';
+        const wire=(...args)=>cli(['wiring',...args],false);
+        await wire('add','分电板');
+        await wire('port','分电板','--kind','out');
+        await vscode.commands.executeCommand('mcu-ai-debug.wiring.open');
+        const map=await ui.web('#mw-editor');
+        await until(()=>map('return !d.querySelector("#mw-editor").hidden && !d.querySelector("#mw-import").disabled'));
+        await map('d.querySelector("#mw-import").click()');
+        await until(()=>map('return d.querySelectorAll(".mw-module").length===3 && d.querySelector("#mw-save").textContent==="已保存"'));
+        await map(`const nodes=d.querySelectorAll('.mw-module');nodes[0].querySelector('.mw-contact').click();nodes[1].querySelector('.mw-contact').click();`);
+        await until(()=>map('return !!d.querySelector(".mw-number")'));
+        await map(`d.querySelector('.mw-number').click();d.querySelector('#mw-inspect input').value="P-01";d.querySelector('#mw-inspect .primary').click();`);
+        await until(()=>map('return d.querySelector(".mw-number")?.textContent==="P-01" && d.querySelector("#mw-save").textContent==="已保存"'));
+        await map(`const nodes=d.querySelectorAll('.mw-module');nodes[1].querySelectorAll('.mw-contact')[1].click();nodes[2].querySelector('.mw-contact').click();`);
+        await until(()=>map('return d.querySelectorAll(".mw-number").length===2 && d.querySelector("#mw-save").textContent==="已保存"'));
+        await map(`d.querySelector('#mw-fit').click();d.querySelector('[data-command="live"]').click();`);
+        await until(()=>map('return d.querySelectorAll(".mw-status")[1].textContent.includes("在线")'));
+        assert.equal((await cli(['wiring','diagnose'])).modules[1].state,'online');
+        values['(double)(motor.online)']='0';
+        await until(()=>map('return d.querySelectorAll(".mw-number.alert").length===2'));
+        assert.equal((await cli(['wiring','diagnose'])).modules[1].state,'offline');
+        assert(await map(`const path=d.querySelector('#mw-lines path'),pt=path.getPointAtLength(path.getTotalLength()/2),badge=d.querySelector('.mw-number');return Math.abs(parseFloat(badge.style.left)-pt.x)<1 && Math.abs(parseFloat(badge.style.top)-pt.y)<1;`));
+        await vscode.commands.executeCommand('notifications.clearAll');
+        await ui.capture('wiring-live');
+        await map(`d.querySelector('#mw-undo').click();`);
+        await until(()=>map('return d.querySelectorAll(".mw-number").length===1'));
+        await map(`d.querySelector('#mw-redo').click();`);
+        await until(()=>map('return d.querySelectorAll(".mw-number.alert").length===2 && d.querySelector("#mw-save").textContent==="已保存"'));
+        await map(`d.querySelector('#mw-tabs button').click();d.querySelector('.mw-jump').click();`);
+        assert(await map('return !d.querySelector("#mw-editor").hidden && d.querySelector("#mw-inspect").innerText.includes("P-01")'));
+        await map(`d.querySelector('[data-command="stop"]').click()`);
+        await until(()=>map('return d.querySelectorAll(".mw-number.alert").length===0'));
+        await assert.rejects(cli(['wiring','diagnose']),/实时反馈/);
+        await wire('number','P-01','P-02');
+        await until(()=>map('return d.querySelector(".mw-number")?.textContent==="P-02"'));
+        await map(`d.querySelector('#mw-add').click();d.querySelector('#mw-inspect input').value='主控板';d.querySelector('#mw-inspect .primary').click();d.querySelectorAll('.mw-new-port')[3].click();d.querySelector('[aria-label="接口类型"]').value='RS485';d.querySelector('#mw-inspect .primary').click();`);
+        await until(()=>map('return d.querySelector("#mw-save").textContent==="已保存"'));
+        const topology=await wire('list');
+        assert.equal(topology.modules[3].ports[0].name,'信号线');
+        assert.equal(topology.modules[3].ports[0].type,'RS485');
+        assert.equal(topology.modules[3].name,'主控板');
+        assert.equal(fs.readFileSync(profile,'utf8'),config);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.commands.executeCommand('mcu-ai-debug.wiring.open');
+        const reopened=await ui.web('#mw-editor');
+        await until(()=>reopened('return d.querySelectorAll(".mw-module").length===4 && d.querySelector(".mw-number")?.textContent==="P-02"'));
+        await reopened('d.querySelector("#mw-fit").click()');
+        await ui.capture('wiring-reopen');
+        const dragOrigin=await reopened(`const r=d.querySelector('.mw-head').getBoundingClientRect();return {x:r.left+20,y:r.top+12}`);
+        const offset=await ui.evaluate(`[...document.querySelectorAll('iframe.webview')].map(el=>el.getBoundingClientRect()).filter(r=>r.width>400&&r.height>200).map(r=>({x:r.left,y:r.top})).at(-1)`);
+        assert(offset);
+        const mouse=(type,dy,buttons)=>ui.call('Input.dispatchMouseEvent',{type,x:offset.x+dragOrigin.x,y:offset.y+dragOrigin.y+dy,button:'left',buttons,clickCount:1});
+        await mouse('mousePressed',0,1);
+        await mouse('mouseMoved',50,1);
+        await mouse('mouseReleased',50,0);
+        await until(()=>reopened('return parseFloat(d.querySelector(".mw-module").style.top)>70 && d.querySelector("#mw-save").textContent==="已保存"'));
+        assert((await wire('list')).modules[0].y>70);
+        results.wiringDrag=true;
+        const other='device-diagnostics.测试车.json';
+        fs.writeFileSync(folder.uri.fsPath+'/'+other,config);
+        try {
+            for(const [file,count] of [[other,0],['device-diagnostics.json',4]]){
+                vscode.window.showQuickPick=async items=>items.find(item=>item.name===file);
+                await reopened(`d.querySelector('[data-command="switchProfile"]').click()`);
+                await until(()=>reopened(`return d.querySelectorAll(".mw-module").length===${count}`));
+            }
+        } finally {vscode.window.showQuickPick=originalPick;}
+        assert(!fs.existsSync(folder.uri.fsPath+'/.vscode/hardware-topology.测试车.json'));
+        results.wiringAndLiveDiagnostics=true;
+
         assert.equal(fs.readFileSync(folder.uri.fsPath+'/.vscode/launch.json','utf8'),beforeConfig);
         assert(!calls.some(c=>['reset-device','restart','launch'].includes(c.command)));
         results.originalLaunchUnchanged=true;

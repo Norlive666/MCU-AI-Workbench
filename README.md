@@ -2,11 +2,15 @@
 
 面向 STM32 的 VS Code 调试扩展。AI 可以接入当前 F5 会话，读取变量、编辑曲线、录制指定数据，并查看 GDB、RTT 和串口输出。
 
-[下载 0.2.0 安装包](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.2.0/mcu-ai-workbench-0.2.0.vsix) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
+[下载 0.3.0 安装包](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.3.0/mcu-ai-workbench-0.3.0.vsix) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
 
 ## 安装
 
-在 VS Code 扩展视图的“…”菜单中选择“从 VSIX 安装”，选择下载的 `mcu-ai-workbench-0.2.0.vsix` 并重载窗口。扩展 ID 为 `norlive666.mcu-ai-workbench`。如果装有旧版 MCU AI Debug，请先禁用旧版，避免两个插件同时注册 `mcu-debug`。
+在 VS Code 扩展视图的“…”菜单中选择“从 VSIX 安装”，选择下载的 `mcu-ai-workbench-0.3.0.vsix` 并重载窗口。扩展 ID 为 `norlive666.mcu-ai-workbench`。如果装有旧版 MCU AI Debug，请先禁用旧版，避免两个插件同时注册 `mcu-debug`。
+
+## 0.3.0 新增线束图与设备诊断联动
+
+从“功能与 AI 工具”打开线束图，或在设备诊断页切换到“线束图”。拖动模块、添加自定义接口，点击两端连线，点击线中编号修改。电源输入与输出默认名为“电源”，信号线默认 CAN。图中模块可关联诊断设备，F5 开始采样后查看状态及关联线号。支持 `mcu-ai-debug wiring` 系列命令。
 
 ## 主要功能
 
@@ -32,7 +36,7 @@ mcu-ai-debug attach --session SESSION_ID
 
 ## 来源与许可
 
-本版本基于 [Runzelee/mcu-ai-debug](https://github.com/Runzelee/mcu-ai-debug) 的 `895e0f0` 和定制基础包构建，保留 [MCU-Debug](https://github.com/mcu-debug/mcu-debug) 的上游历史与[许可说明](LICENSE)。当前安装包的构建标识为 `workbench-20261219-ai-tools`。部分后端功能来自预编译基础包，复现本版请按[定制构建步骤](BUILD-CUSTOM.md)操作。
+本版本基于 [Runzelee/mcu-ai-debug](https://github.com/Runzelee/mcu-ai-debug) 的 `895e0f0` 和定制基础包构建，保留 [MCU-Debug](https://github.com/mcu-debug/mcu-debug) 的上游历史与[许可说明](LICENSE)。当前源码的构建标识为 `workbench-20261219-wiring`。部分后端功能来自预编译基础包，复现本版请按[定制构建步骤](BUILD-CUSTOM.md)操作。
 
 <details>
 <summary>上游项目原始说明（部分界面、命令和安装方式与本版不同）</summary>

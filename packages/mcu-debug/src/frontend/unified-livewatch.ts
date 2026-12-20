@@ -1,3 +1,5 @@
+import { wiringStatus } from "./wiring-host";
+export { mountWiring, refreshWiring } from "./wiring-host";
 import { SessionTools } from "./session-tools";
 import * as vscode from "vscode";
 import * as fs from "node:fs";
@@ -343,6 +345,7 @@ export class UnifiedLiveWatch implements TreeViewProviderDelegate, vscode.Dispos
     public async request(session: vscode.DebugSession | undefined, request: any): Promise<unknown> {
         if (!session) throw new Error("请通过 --session 指定正在运行的 F5 会话");
         switch (request.op) {
+            case "wiring.diagnose": return wiringStatus(session.id, request.profile);
             case "watch.list": return { variables: (await this.fields()).filter(f => f.sessionId === session.id) };
             case "watch.add":
             case "watch.remove": {
