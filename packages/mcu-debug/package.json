@@ -1,7 +1,7 @@
 {
   "name": "mcu-ai-workbench",
   "publisher": "norlive666",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "preview": false,
   "description": "MCU debugger with CLI AI cockpit, Live Watch graphing and recording; legacy MCP available as an opt-in.",
   "displayName": "MCU AI Workbench",

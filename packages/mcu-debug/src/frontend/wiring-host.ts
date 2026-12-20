@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { describe, feedback } from "../common/wiring";
+import { describe, feedback, validate } from "../common/wiring";
 import { loadWiring, profileEntries, saveWiring, wiringPath } from "../common/wiring-files";
 
 interface Context {
@@ -82,7 +82,34 @@ export function mountWiring(panel: vscode.WebviewPanel, context: () => Context, 
     }
     current = context;
     refresh = () => sync();
-    const listener = web.onDidReceiveMessage((message) => {
+    const listener = web.onDidReceiveMessage(async (message) => {
+        if (message?.type === "wiring.pick") {
+            try {
+                if (!vscode.workspace.isTrusted) throw new Error("请先信任工程再导入线束");
+                const picked = await vscode.window.showOpenDialog({
+                    title: "导入手机或电脑导出的线束图",
+                    filters: { "线束 JSON": ["json"] },
+                    canSelectMany: false,
+                    openLabel: "选择线束图",
+                });
+                if (!picked?.length) return;
+                const uri = picked[0];
+                if ((await vscode.workspace.fs.stat(uri)).size > 4 * 1024 * 1024) throw new Error("请选择 4 MB 以内的线束 JSON");
+                const bytes = await vscode.workspace.fs.readFile(uri);
+                const graph = validate(JSON.parse(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, "")));
+                const { file, revision } = message;
+                if (file !== lastFile || revision !== lastRevision) throw new Error("当前线束图已变化，请重新导入");
+                const choice = await vscode.window.showWarningMessage(
+                    `导入 ${graph.modules.length} 个模块、${graph.wires.length} 条线束？`,
+                    { modal: true, detail: `将替换当前线束图，可撤销。诊断配置不变。\n${file}` },
+                    "导入线束",
+                );
+                if (choice) post({ type: "wiring.picked", file, revision, graph });
+            } catch (e) {
+                void vscode.window.showErrorMessage("线束导入失败：" + String(e));
+            }
+            return;
+        }
         if (message?.type === "wiring.ready") {
             ready = true;
             sync(true);

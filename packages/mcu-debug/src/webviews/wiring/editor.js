@@ -25,6 +25,7 @@ const editor = el(document.body, "div");
 editor.id = "mw-editor";
 editor.innerHTML = `<div class="mw-toolbar">
 <button class="primary" id="mw-add">＋ 模块</button><button id="mw-import">从诊断导入</button>
+<button id="mw-pick">导入线束</button>
 <button id="mw-check">检查</button><button id="mw-undo">撤销</button><button id="mw-redo">重做</button>
 <div class="mw-tools"><button id="mw-minus" aria-label="缩小">−</button><span id="mw-zoom"></span><button id="mw-plus" aria-label="放大">＋</button><button id="mw-fit">适应画布</button></div></div>
 <div class="mw-layout"><div id="mw-board"><div id="mw-space"><div id="mw-world"><svg id="mw-lines"></svg></div></div>
@@ -72,6 +73,7 @@ function note(msg, bad = false) {
 function controls() {
     $("#mw-add").disabled = blocked;
     $("#mw-import").disabled = blocked || !entries.length;
+    $("#mw-pick").disabled = blocked || dirty || !!pending;
     $("#mw-check").disabled = blocked;
     $("#mw-undo").disabled = blocked || !history.length;
     $("#mw-redo").disabled = blocked || !future.length;
@@ -538,6 +540,7 @@ $("#mw-add").onclick = () => {
         focusName();
     }
 };
+$("#mw-pick").onclick = () => vscode.postMessage({ type: "wiring.pick", file, revision });
 $("#mw-import").onclick = () => {
     if (change("import")) {
         fit();
@@ -586,6 +589,14 @@ window.addEventListener("keydown", (e) => {
     }
 });
 window.addEventListener("message", ({ data }) => {
+    if (data.type === "wiring.picked") {
+        if (blocked || dirty || pending || data.file !== file || data.revision !== revision)
+            return note("工程、车辆或线束图已变化，请重新导入", true);
+        future = [];
+        travel([data.graph], history);
+        fit();
+        return note("已导入线束图，可撤销。请检查设备绑定。");
+    }
     if (data.type === "wiring.show") return show(data.show);
     if (data.type === "wiring.load") {
         if (file === data.file && (pending || dirty) && !blocked) return;

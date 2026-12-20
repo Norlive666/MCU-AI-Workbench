@@ -4,7 +4,7 @@
 
 ## 从当前仓库重建 MCU AI Workbench
 
-直接安装请使用 [0.3.0 Release 安装包](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.3.0/mcu-ai-workbench-0.3.0.vsix)。`vsix/base/` 中的旧包仅用于重建，包含编译好的原生程序、调试适配器以及部分后端定制逻辑。仓库中的上游源码和 Workbench 定制层需要结合该基础包才能重建此版本。
+直接安装请使用 [0.3.1 Release 安装包](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.3.1/mcu-ai-workbench-0.3.1.vsix)。`vsix/base/` 中的旧包仅用于重建，包含编译好的原生程序、调试适配器以及部分后端定制逻辑。仓库中的上游源码和 Workbench 定制层需要结合该基础包才能重建此版本。
 
 使用 Node.js 24、npm、Python 3 和 unzip，在仓库根目录执行以下命令。
 
@@ -17,7 +17,7 @@ node scripts/build-custom-livewatch.js --workbench workbench-build/base/extensio
 python3 scripts/package-custom-livewatch.py --workbench vsix/base/mcu-ai-debug-0.1.6-openocd-fix.vsix
 ```
 
-当前源码的产物为 `workbench-build/mcu-ai-workbench-0.3.0.vsix`。打包脚本检查原生程序、适配器、文件权限、jsonc-parser 依赖与扩展身份。压缩包时间戳可能随构建变化。
+当前源码的产物为 `workbench-build/mcu-ai-workbench-0.3.1.vsix`。打包脚本检查原生程序、适配器、文件权限、jsonc-parser 依赖与扩展身份。压缩包时间戳可能随构建变化。
 
 仓库内保留的旧版和构建基础包的 SHA-256 如下。新版校验值见 GitHub Release。
 

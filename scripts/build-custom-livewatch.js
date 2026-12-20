@@ -102,7 +102,7 @@ async function build() {
         for (const key of ["name", "publisher", "displayName", "author", "version", "icon"]) pkg[key] = identity[key];
         for (const key of ["repository", "homepage", "bugs", "qna"]) delete pkg[key];
         pkg.description = "AI 参与的 MCU 调试工作台：指定变量读写、统一 G/J Live Watch、曲线录制、终端打印、故障诊断、CAN 耗时分析与可视化线束设计。";
-        pkg.customBuild = "workbench-20261219-wiring";
+        pkg.customBuild = "workbench-20261220-wiring-import";
         for (const file of ["workbench-icon.svg", "workbench-icon.png", "workbench-sidebar.svg"])
             fs.copyFileSync(path.join(root, "packages/mcu-debug/images", file), path.join(output, "images", file));
         for (const containers of Object.values(pkg.contributes.viewsContainers)) for (const container of containers) {
@@ -118,7 +118,7 @@ async function build() {
     for (const file of ["AGENT-GUIDE.md", "JSON-WATCH-PROMPT.txt"]) fs.copyFileSync(path.join(root, "packages/mcu-debug/support", file), path.join(output, "support", file));
     fs.writeFileSync(path.join(output, "readme.md"), "# MCU AI Debug\n\n在 VS Code 中执行“Developer: Reload Window（重载窗口）”启用新版。\n\n" + fs.readFileSync(path.join(output, "support/AGENT-GUIDE.md"), "utf8"));
     const changelog = path.join(output, "changelog.md");
-    fs.writeFileSync(changelog, "# 0.3.0（2026-12-19）\n\n- 新增线束图和设备诊断联动、自定义接口、居中线号与 wiring CLI。\n\n# 0.2.0（2026-12-19）\n\n- 新增 log 终端打印和检索、fault 异常诊断、trace 可撤销插桩与 CAN 分析。\n- 更新侧栏与内置中文 AI 指南。\n\n# 自定义更新：统一 Live Watch（2026-12-03）\n\n- 原构建任务失败后才补全缺失的构建配置、.clangd 和 .gitignore，保留现有文件并只重试一次。\n- Live Watch 仅顶层变量显示 G/J 标识，所有子成员不重复显示。\n- 新工程缺少或写错 GDB 服务器类型时提供中文配置引导，取消时不启动调试；保留已有有效配置。\n- 统一 GDB / JSON 变量面板，以 G / J 区分来源。\n- 支持 G / J 混合曲线与结构体、数组字段选择。\n- 新增 AI 变量读写、曲线编辑与明确列表录制 CLI。\n- 移除批量编辑、快照按钮；录制按钮切换为停止后保存。\n- 新增侧栏功能列表和完整中文 AI 工具指南。\n- 保留既有 GDB、初始化脚本、OpenOCD 默认配置及按失败重试修复。\n\n" + fs.readFileSync(changelog, "utf8"));
+    fs.writeFileSync(changelog, "# 0.3.1（2026-12-20）\n\n- 在线束图中导入手机导出的 JSON，确认后替换当前车辆的线束图，可撤销。\n\n# 0.3.0（2026-12-19）\n\n- 新增线束图和设备诊断联动、自定义接口、居中线号与 wiring CLI。\n\n# 0.2.0（2026-12-19）\n\n- 新增 log 终端打印和检索、fault 异常诊断、trace 可撤销插桩与 CAN 分析。\n- 更新侧栏与内置中文 AI 指南。\n\n# 自定义更新：统一 Live Watch（2026-12-03）\n\n- 原构建任务失败后才补全缺失的构建配置、.clangd 和 .gitignore，保留现有文件并只重试一次。\n- Live Watch 仅顶层变量显示 G/J 标识，所有子成员不重复显示。\n- 新工程缺少或写错 GDB 服务器类型时提供中文配置引导，取消时不启动调试；保留已有有效配置。\n- 统一 GDB / JSON 变量面板，以 G / J 区分来源。\n- 支持 G / J 混合曲线与结构体、数组字段选择。\n- 新增 AI 变量读写、曲线编辑与明确列表录制 CLI。\n- 移除批量编辑、快照按钮；录制按钮切换为停止后保存。\n- 新增侧栏功能列表和完整中文 AI 工具指南。\n- 保留既有 GDB、初始化脚本、OpenOCD 默认配置及按失败重试修复。\n\n" + fs.readFileSync(changelog, "utf8"));
     for (const file of ["webview-tree.js", "watch-picker.js", "live-watch-graph.js", "live-watch-graph.html"]) {
         const target = path.join(output, "resources", file);
         let content = translateText(fs.readFileSync(target, "utf8")).replace('<html lang="en">', '<html lang="zh-CN">');
