@@ -85,6 +85,10 @@ class Workbench(app:Application):AndroidViewModel(app) {
             } catch(e:Exception){failure="自动保存失败，请重试或导出备份。"}
         }
     }
+    override fun onCleared() {
+        db.close()
+        super.onCleared()
+    }
     fun reload()=viewModelScope.launch {
         try { data=withContext(Dispatchers.IO){db.storage().load()}; ready=true; failure="" }
         catch(e:Exception){ failure="读取本地工程失败，请重试。" }

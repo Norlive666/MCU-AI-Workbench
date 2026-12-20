@@ -18,17 +18,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-fun Screen.addMenu()=sheet("添加模块"){
-    Primary("＋  空白模块"){
-        input("新建模块","","模块名称"){name->
-            vm.commit(g.add(Block(name)))
-            vm.locate(null)
-        }
-    }
-    Label("常用模板")
-    (vm.data.templates+builtin).forEach{m->
-        Tile(Icons.Outlined.Memory,m.name,m.ports.joinToString(" · "){it.name}){copies(m)}
-    }
+fun Screen.addBlankModule(){
+    val names=g.modules.map{it.name}.toSet()
+    val name=generateSequence(1){it+1}.map{"模块 $it"}.first{it !in names}
+    vm.commit(g.add(Block(name)))
+    vm.locate(null)
+    vm.selected=g.modules.last().id
+    pulse()
 }
 fun Screen.copies(source:Block)=sheet("添加到「${vm.data.project.title}」"){
     var name by remember{mutableStateOf(source.name)}
@@ -97,12 +93,11 @@ fun Screen.wire(w:Wire,new:Boolean=false)=sheet(if(new)"连接接口" else "编�
         val next=w.copy(number=number.trim())
         vm.commit(g.copy(wires=if(new) g.wires+next else g.wires.map{if(it==w)next else it}))
     }}
-    if(!new)TextButton({confirm("断开线束","移除线束 ${w.number}，保留两端接口。","确认断开"){vm.commit(g.copy(wires=g.wires-w))}}){Text("断开连接")}
 }
 
 @Composable fun Screen.Modules()=FlowPage {
     Label("当前工程 · ${g.modules.size}")
-    if(g.modules.isEmpty())Primary("添加模块"){addMenu()}
+    if(g.modules.isEmpty())Primary("添加模块"){addBlankModule()}
     g.modules.forEach{m->
         Tile(Icons.Outlined.Memory,m.name,"${m.ports.size} 个接口"+(m.binding?.let{" · $it"}?:""),trailing={
             IconButton({vm.locate(m.id)}){Icon(Icons.Outlined.MyLocation,"定位"+m.name)}
@@ -113,8 +108,6 @@ fun Screen.wire(w:Wire,new:Boolean=false)=sheet(if(new)"连接接口" else "编�
     vm.data.templates.forEach{t->Tile(Icons.Outlined.BookmarkBorder,t.name,"${t.ports.size} 个接口",trailing={
         IconButton({confirm("删除模板","已添加到工程的模块将保留。"){vm.update(vm.data.copy(templates=vm.data.templates-t))}}){Icon(Icons.Outlined.DeleteOutline,"删除模板")}
     }){copies(t)}}
-    Label("常用模板")
-    builtin.forEach{t->Tile(Icons.Outlined.Widgets,t.name,t.ports.joinToString(" · "){it.name}){copies(t)}}
 }
 @Composable fun Screen.Wires()=FlowPage {
     var query by remember{mutableStateOf("")}

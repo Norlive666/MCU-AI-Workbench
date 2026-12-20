@@ -2,7 +2,7 @@
 
 面向 STM32 的 VS Code 调试扩展。AI 可以接入当前 F5 会话，读取变量、编辑曲线、录制指定数据，并查看 GDB、RTT 和串口输出。
 
-[电脑插件 0.3.1 · VSIX](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.3.1/mcu-ai-workbench-0.3.1.vsix) · [安卓线束助手 1.1.0 · APK](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/wiring-android-1.1.0/mcu-wiring-1.1.0.apk) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
+[电脑插件 0.3.1 · VSIX](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/workbench-0.3.1/mcu-ai-workbench-0.3.1.vsix) · [安卓线束助手 1.1.2 · APK](https://github.com/Norlive666/MCU-AI-Workbench/releases/download/wiring-android-1.1.2/mcu-wiring-1.1.2.apk) · [中文 AI 使用指南](packages/mcu-debug/support/AGENT-GUIDE.md) · [构建与测试](BUILD-CUSTOM.md)
 
 ## 安装
 

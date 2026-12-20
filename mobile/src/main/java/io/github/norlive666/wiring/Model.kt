@@ -36,7 +36,7 @@ data class Graph(val modules:List<Block> = emptyList(), val wires:List<Wire> = e
         modules.forEach { m ->
             checkId(m.id)
             require(names.add(label(m.name))){"模块名重复"}
-            require(m.x in 0f..100000f && m.y in 0f..100000f){"模块位置超出范围"}
+            require(m.x in 0f..100000f && m.y.isFinite()){"模块位置超出范围"}
             m.binding?.let{require(it.matches(Regex("(motors|devices|buses):[0-9]+")) && m.identity!=null && bindings.add(it)){"设备绑定无效或重复"}}
             val ports=mutableSetOf<Pair<String,String>>()
             m.ports.forEach { p ->
@@ -59,12 +59,13 @@ data class Graph(val modules:List<Block> = emptyList(), val wires:List<Wire> = e
         }
         return this
     }
+    fun between(a:String,b:String)=wires.firstOrNull{(it.from==a && it.to==b) || (it.from==b && it.to==a)}
     fun compatible(a:String,b:String):Boolean {
         val first=ends[a] ?: return false
         val second=ends[b] ?: return false
         if(first.block.id==second.block.id || !first.port.type.equals(second.port.type,true))return false
         val x=first.port.kind; val y=second.port.kind
-        if(x=="signal" && y=="signal")return wires.none{(it.from==a && it.to==b) || (it.from==b && it.to==a)}
+        if(x=="signal" && y=="signal")return between(a,b)==null
         if(!((x=="out" && y=="in") || (x=="in" && y=="out")))return false
         return wires.none{it.to==if(x=="in")a else b}
     }
@@ -92,6 +93,16 @@ data class Graph(val modules:List<Block> = emptyList(), val wires:List<Wire> = e
         }
         return next.check()
     }
+    // Workbench 0.3.1 accepts only 0..100000. Keep local projects and backups in world coordinates.
+    fun forDesktop():Graph {
+        val top=modules.minOfOrNull{it.y} ?: return this
+        val bottom=modules.maxOf{it.y}
+        if(top>=0f && bottom<=100000f)return this
+        val span=bottom.toDouble()-top
+        val margin=((100000.0-span)/2).coerceIn(0.0,64.0)
+        val scale=if(span>100000.0)100000.0/span else 1.0
+        return copy(modules=modules.map{it.copy(y=(margin+(it.y.toDouble()-top)*scale).toFloat())})
+    }
     fun csv():String {
         fun field(text:String)="\"" + (if(text.firstOrNull() in listOf('=','-','+','@')) "'" else "") + text.replace("\"","\"\"") + "\""
         return "\uFEFF线号,类型,起点,终点\r\n"+wires.joinToString("") {
@@ -100,17 +111,6 @@ data class Graph(val modules:List<Block> = emptyList(), val wires:List<Wire> = e
         }
     }
 }
-val builtin by lazy {
-    val input=Port("电源","in")
-    fun can(name:String="CAN")=Port(name)
-    listOf(Block("STM32H723 主控板",listOf(input,can("CAN1"),can("CAN2"),can("CAN3"),Port("UART",type="UART"))),
-        Block("C620 电调",listOf(input,can(),Port("电机输出","out","电机"))),
-        Block("M3508 电机",listOf(Port("电机输入","in","电机"))),
-        Block("DM 电机",listOf(input,can())),
-        Block("分电板",listOf(input)+(1..4).map{Port("电源 $it","out")}),
-        Block("超级电容",listOf(input,Port("电源","out"),can())))
-}
-
 private fun JSONObject.string(key:String) = get(key) as? String ?: error("无效字段：$key")
 fun <T> JSONArray.objects(fn:(JSONObject)->T) = (0 until length()).map{fn(getJSONObject(it))}
 fun Block.json() = JSONObject().put("id",id).put("name",name).put("x",x.toDouble()).put("y",y.toDouble())

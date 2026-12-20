@@ -155,7 +155,7 @@ class Screen(val host:MainActivity,val vm:Workbench){
             Tool(Icons.Outlined.IosShare,"导入与导出"){exchange()}
             Tool(Icons.Outlined.Fullscreen,"全屏"){fullscreen=true}
         }
-        if(vm.tab==1)Tool(Icons.Outlined.Add,"添加模块"){addMenu()}
+        if(vm.tab==1)Tool(Icons.Outlined.Add,"添加模块"){addBlankModule()}
         if(vm.tab==2)Tool(Icons.Outlined.IosShare,"导入与导出"){exchange()}
     }
 }

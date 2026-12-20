@@ -21,6 +21,19 @@ class GraphTest {
         File(root,"hardware-topology.json").writeBytes(w.bytes(Format.JSON))
         assertTrue(w.bytes(Format.CSV).decodeToString().contains("P-01"))
     }
+    @Test fun verticalExportRebasesOnlyDesktopJson(){
+        val base=example()
+        val moved=base.copy(modules=base.modules.map{it.copy(y=it.y-1024f)})
+        val w=Workspace(listOf(Project("上移",moved)))
+        val bytes=w.bytes(Format.JSON)
+        val imported=parseGraph(JSONObject(bytes.decodeToString()))
+        assertEquals(base,imported)
+        assertEquals(moved,restore(JSONObject(w.backup())).project.graph)
+        val tall=moved.copy(modules=moved.modules.mapIndexed{i,m->if(i==1)m.copy(y=120000f) else m})
+        assertEquals(listOf(0f,100000f),tall.forDesktop().modules.map{it.y})
+        val dir=File("build/interop-up/.vscode").apply{mkdirs()}
+        File(dir,"hardware-topology.json").writeBytes(bytes)
+    }
     @Test fun rejectInvalidAndDuplicate(){
         val g=example();val a=g.modules.first();val b=g.modules.last()
         assertTrue(runCatching{g.connect(a.ports[0].id,b.ports[1].id,"3")}.isFailure)

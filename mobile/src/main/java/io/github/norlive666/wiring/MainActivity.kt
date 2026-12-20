@@ -24,7 +24,7 @@ enum class Format(val label:String,val suffix:String,val mime:String){
     BACKUP("完整备份 · 所有工程","json","application/json")
 }
 fun Workspace.bytes(format:Format):ByteArray=when(format) {
-    Format.JSON->project.graph.json().toString(2).toByteArray()
+    Format.JSON->project.graph.forDesktop().json().toString(2).toByteArray()
     Format.CSV->project.graph.csv().toByteArray()
     Format.PNG->Layout(project.graph).png(options)
     Format.BACKUP->backup().toByteArray()

@@ -31,6 +31,7 @@ import kotlin.math.round
     val layout=remember(original,moving){moving?.let{m->Layout(g.copy(modules=g.modules.map{if(it.id==m.id)m else it}))}?:original}
     val density=LocalDensity.current.density
     val dot=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f)
+    fun snap(v:Float)=round(v/8)*8
     fun frame()=original.frame(size.width.toFloat(),size.height.toFloat(),density*1.22f,vm.focus)
     fun tap(hit:Hit?){
         if(hit==null){vm.armed=null;vm.selected=null;return}
@@ -41,9 +42,14 @@ import kotlin.math.round
             "wire"->wire(g.wires.first{it.id==hit.id})
             "port"->{
                 val a=vm.armed
+                val connected=a?.let{g.between(it,hit.id)}
                 when{
                     a==null->vm.armed=hit.id
                     a==hit.id->vm.armed=null
+                    connected!=null->{
+                        vm.commit(g.copy(wires=g.wires-connected))
+                        host.say("已断开线束 ${connected.number}，可撤销")
+                    }
                     else->runCatching{g.connect(a,hit.id,g.nextNumber())}.onSuccess{wire(it.wires.last(),true)}.onFailure{host.say(it.message.orEmpty())}
                 }
             }
@@ -64,21 +70,45 @@ import kotlin.math.round
                         var multi=false
                         var cancelled=false
                         val m=g.modules.find{it.id==hit?.id}
+                        val edge=minOf(52f*density,size.height/4f)
+                        var edgeStep=0f
+                        var scroll=0f
+                        var drag=Offset.Zero
+                        fun preview(module:Block){
+                            moving=module.copy(
+                                x=snap(module.x+drag.x/start.zoom).coerceIn(0f,100000f),
+                                y=snap(module.y+(drag.y-scroll)/start.zoom)
+                            )
+                        }
                         try {
                             while(true){
-                                val event=if(!didMove && !long && m!=null)
-                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis){awaitPointerEvent()} else awaitPointerEvent()
-                                if(event==null){long=true;moving=m;pulse();continue}
+                                val event=when{
+                                    !didMove && !long && m!=null -> withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis){awaitPointerEvent()}
+                                    edgeStep!=0f -> withTimeoutOrNull(16L){awaitPointerEvent()}
+                                    else -> awaitPointerEvent()
+                                }
+                                if(event==null){
+                                    if(!long){long=true;moving=m;pulse()}
+                                    else if(m!=null){
+                                        scroll+=edgeStep
+                                        vm.camera=start.copy(y=start.y+scroll)
+                                        preview(m)
+                                    }
+                                    continue
+                                }
                                 if(event.changes.any{it.isConsumed}){cancelled=true;break}
                                 val active=event.changes.filter{it.pressed}
                                 if(active.isEmpty())break
-                                if(active.size>1){multi=true;moving=null}
+                                if(active.size>1){multi=true;moving=null;edgeStep=0f}
                                 val delta=active.first().position-down.position
                                 if(!multi && !didMove && delta.getDistance()<viewConfiguration.touchSlop)continue
                                 didMove=true
                                 if(long && !multi && m!=null){
-                                    fun snap(v:Float)=(round(v/8)*8).coerceIn(0f,100000f)
-                                    moving=m.copy(x=snap(m.x+delta.x/start.zoom),y=snap(m.y+delta.y/start.zoom))
+                                    drag=delta
+                                    val y=active.first().position.y
+                                    edgeStep=((edge-y).coerceAtLeast(0f)-(y+edge-size.height).coerceAtLeast(0f))
+                                        .coerceIn(-edge,edge)*.13f
+                                    preview(m)
                                 }else{
                                     val cam=vm.camera?:start
                                     val center=event.calculateCentroid(useCurrent=false)
@@ -93,7 +123,7 @@ import kotlin.math.round
                             }
                             if(!cancelled){
                                 if(!didMove && !long)tap(hit)
-                                else moving?.let{if(didMove){vm.camera=start;vm.commit(g.replace(it))}}
+                                else moving?.let{if(didMove){vm.camera=start.copy(y=start.y+scroll);vm.commit(g.replace(it))}}
                             }
                         }finally{moving=null}
                     }
@@ -110,7 +140,7 @@ import kotlin.math.round
             if(g.modules.isEmpty())Column(Modifier.align(Alignment.Center).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Icon(Icons.Outlined.AccountTree,null,Modifier.size(62.dp),tint=MaterialTheme.colorScheme.primary)
                 Text("从一个模块开始",fontWeight=FontWeight.Bold,fontSize=20.sp)
-                Text("选择常用模板，或导入电脑线束图",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("点添加模块，或导入电脑线束图",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton({exchange()}){Text("导入线束 JSON")}
             }
             Row(Modifier.align(Alignment.TopStart).padding(5.dp)){
@@ -121,10 +151,11 @@ import kotlin.math.round
                 Tool(Icons.Outlined.FitScreen,"适应画布"){vm.locate(null)}
                 if(full)Tool(Icons.Outlined.FullscreenExit,"退出全屏"){fullscreen=false}
             }
-            if(full)FloatingActionButton({addMenu()},Modifier.align(Alignment.BottomEnd).padding(12.dp),containerColor=MaterialTheme.colorScheme.primary){ Icon(Icons.Outlined.Add,"添加模块") }
+            if(full)FloatingActionButton({addBlankModule()},Modifier.align(Alignment.BottomEnd).padding(12.dp),containerColor=MaterialTheme.colorScheme.primary){ Icon(Icons.Outlined.Add,"添加模块") }
             vm.armed?.let{key->
                 Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
-                    Text("选择另一端  ·  点此取消",Modifier.clickable{vm.armed=null}.padding(12.dp))
+                    val linked=g.wires.any{it.from==key || it.to==key}
+                    Text(if(linked)"点已连端断开，点空白取消" else "选择另一端  ·  点此取消",Modifier.clickable{vm.armed=null}.padding(12.dp))
                 }
             }
         }
@@ -134,7 +165,7 @@ import kotlin.math.round
                     Text("${g.modules.size} 个模块  ·  ${g.wires.size} 条线",fontWeight=FontWeight.Medium)
                     Text("长按拖动 · 点接口连线",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button({addMenu()},Modifier.height(48.dp)){Icon(Icons.Outlined.Add,null);Text("添加模块")}
+                Button({addBlankModule()},Modifier.height(48.dp)){Icon(Icons.Outlined.Add,null);Text("添加模块")}
             }
         }
     }

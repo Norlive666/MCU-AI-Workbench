@@ -1,6 +1,7 @@
 package io.github.norlive666.wiring
 
 import android.graphics.Bitmap
+import org.json.JSONObject
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -40,9 +41,13 @@ class WiringUiTest {
         ui.onNodeWithContentDescription("全屏").performClick()
         ui.onNodeWithContentDescription("退出全屏").performClick()
         ui.onNodeWithContentDescription("模块").performClick()
-        ui.onNodeWithText("C620 电调").performScrollTo().performClick()
-        ui.onNodeWithText("添加模块").performClick()
-        ui.runOnIdle{assertEquals(3,vm.graph.modules.size)}
+        ui.onNodeWithText("常用模板").assertDoesNotExist()
+        ui.onNodeWithContentDescription("添加模块").performClick()
+        ui.runOnIdle{
+            assertEquals(3,vm.graph.modules.size)
+            assertEquals("模块 1",vm.graph.modules.last().name)
+            assertTrue(vm.graph.modules.last().ports.isEmpty())
+        }
         ui.onNodeWithContentDescription("设置").performClick()
         ui.onNodeWithText("显示与交互").performScrollTo().performClick()
         ui.onNodeWithText("深色").performClick()
@@ -73,6 +78,65 @@ class WiringUiTest {
         ui.runOnIdle{assertTrue(vm.graph.modules[0].x>64f)}
         ui.onNodeWithContentDescription("撤销").performClick()
         ui.runOnIdle{assertEquals(64f,vm.graph.modules[0].x)}
+    }
+    @Test fun blankAndSelectiveDisconnect(){
+        val vm=ui.activity.vm
+        ui.waitUntil(8000){vm.ready}
+        ui.runOnIdle{vm.switch(Workspace())}
+        ui.onNodeWithText("添加模块").performClick()
+        ui.onNodeWithContentDescription("全屏").performClick()
+        ui.onNodeWithContentDescription("添加模块").performClick()
+        ui.onNodeWithContentDescription("退出全屏").performClick()
+        ui.runOnIdle {
+            assertEquals(listOf("模块 1","模块 2"),vm.graph.modules.map{it.name})
+            assertTrue(vm.graph.ends.isEmpty())
+        }
+        val initial=example()
+        val left=Block("左轮电调",listOf(Port("CAN")),420f,220f)
+        val source=initial.modules.first().ports.first()
+        val graph=initial.copy(modules=initial.modules+left).connect(source.id,left.ports.first().id,"03")
+        ui.runOnIdle{vm.commit(graph)}
+        ui.waitForIdle()
+        shot("branches")
+        val board=ui.onNodeWithContentDescription("接线画布",substring=true)
+        fun tap(x:Float,y:Float) {
+            val rect=board.fetchSemanticsNode().boundsInRoot
+            val cam=Layout(vm.graph).frame(rect.width,rect.height,1.22f)
+            board.performTouchInput{click(Offset(cam.x+x*cam.zoom,cam.y+y*cam.zoom))}
+        }
+        tap(515f,291f)
+        tap(130f,135f)
+        ui.runOnIdle{assertEquals(initial.wires,vm.graph.wires);assertNull(vm.armed)}
+        ui.onNodeWithContentDescription("撤销").performClick()
+        ui.runOnIdle{assertEquals(graph,vm.graph)}
+        tap(130f,465f)
+        tap(130f,179f)
+        ui.runOnIdle{assertEquals(listOf("02","03"),vm.graph.wires.map{it.number})}
+    }
+    @Test fun dragPastBothVerticalEdges(){
+        val vm=ui.activity.vm
+        ui.waitUntil(8000){vm.ready}
+        for(top in listOf(true,false)){
+            val m=Block("主控",y=if(top)0f else 100000f)
+            val graph=Graph(listOf(m))
+            ui.runOnIdle{vm.switch(Workspace(listOf(Project(graph=graph))))}
+            val board=ui.onNodeWithContentDescription("接线画布",substring=true)
+            val rect=board.fetchSemanticsNode().boundsInRoot
+            val cam=Layout(graph).frame(rect.width,rect.height,1.22f)
+            val handle=Offset(cam.x+(m.x+100f)*cam.zoom,cam.y+(m.y+22f)*cam.zoom)
+            val end=Offset(handle.x,if(top)14f else rect.height-14f)
+            board.performTouchInput{
+                down(handle);advanceEventTime(700);moveTo(end);advanceEventTime(300);up()
+            }
+            ui.runOnIdle{
+                val expected=m.y+(end.y-handle.y)/cam.zoom
+                val actual=vm.graph.modules.single().y
+                assertTrue("edge scroll: $actual vs $expected",if(top)actual<expected-8 else actual>expected+8)
+                assertEquals(vm.graph,restore(JSONObject(vm.data.backup())).project.graph)
+            }
+            ui.onNodeWithContentDescription("撤销").performClick()
+            ui.runOnIdle{assertEquals(graph,vm.graph)}
+        }
     }
     @Test fun storageAndImage(){
         val db=Room.inMemoryDatabaseBuilder(ui.activity,WiringDb::class.java).allowMainThreadQueries().build()
